@@ -193,16 +193,65 @@ class VideoModelSetup:
 
 
 class KeyframeModelSetup(VideoModelSetup):
-    """A keyframe video model that runs on native ComfyUI nodes: verified weights plus a CUDA BF16 check."""
+    """A keyframe video model: verified weights, CUDA BF16 check, and optional pinned custom node."""
 
-    def __init__(self, engine: Any, directory: Path, assets: list[dict[str, Any]], *, recommended_vram_gb: int) -> None:
+    def __init__(
+        self,
+        engine: Any,
+        directory: Path,
+        assets: list[dict[str, Any]],
+        *,
+        recommended_vram_gb: int,
+        custom_node: tuple[str, str, str] | None = None,
+    ) -> None:
         super().__init__(engine, directory, assets)
         self.recommended_vram_gb = recommended_vram_gb
+        self.custom_node = custom_node
+
+    def _node_dir(self) -> Path | None:
+        if self.custom_node is None or self.engine is None:
+            return None
+        install = self.engine.install()
+        if install is None:
+            return None
+        return install.root / "custom_nodes" / safe_member(self.custom_node[0])
+
+    def _source_ready(self) -> bool:
+        if self.custom_node is None:
+            return True
+        node_dir = self._node_dir()
+        return node_dir is not None and (node_dir / "__init__.py").is_file()
+
+    def prepare(self) -> None:
+        if self.custom_node is None or self._source_ready():
+            return
+        name, repo, revision = self.custom_node
+        node_dir = self._node_dir()
+        if node_dir is None:
+            raise ValueError(tr("ComfyUI was not found on this PC."))
+        node_dir.parent.mkdir(parents=True, exist_ok=True)
+        clone = subprocess.run(
+            ["git", "clone", repo, str(node_dir)],
+            capture_output=True,
+            timeout=180,
+            creationflags=FLAGS,
+        )
+        if clone.returncode:
+            raise ValueError(tr("Could not install {name}: {error}").format(
+                name=name, error=clone.stderr.decode("utf-8", errors="replace").strip()[-400:]))
+        checkout = subprocess.run(
+            ["git", "-C", str(node_dir), "checkout", "--detach", revision],
+            capture_output=True,
+            timeout=60,
+            creationflags=FLAGS,
+        )
+        if checkout.returncode:
+            raise ValueError(tr("Could not pin {name}: {error}").format(
+                name=name, error=checkout.stderr.decode("utf-8", errors="replace").strip()[-400:]))
 
     def status(self) -> dict[str, Any]:
         result = super().status()
-        # Native nodes ship with ComfyUI itself: there is no custom-node source to pin.
-        return {**result, "source_ready": True, "recommended_vram_gb": self.recommended_vram_gb}
+        return {**result, "source_ready": self._source_ready(), "recommended_vram_gb": self.recommended_vram_gb}
 
     def environment(self) -> dict[str, Any]:
         if time.monotonic() - self._environment_at < 60:

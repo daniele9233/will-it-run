@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from agentfit import paths
 from agentfit.i18n import tr
-from agentfit.imagegen import ltx25, minimax_h3, video_finish
+from agentfit.imagegen import eros_max, ltx25, minimax_h3, pi_h3, video_finish
 from agentfit.imagegen import video_catalog as catalog
 from agentfit.imagegen.comfy import ComfyUnavailable, status_message
 from agentfit.imagegen.keyframes import default_times, frame_indices
@@ -49,7 +49,7 @@ class VideoRequest(BaseModel):
     duration_seconds: int | None = Field(default=None, ge=5, le=15)
     motion_frames: int | None = Field(default=None, ge=5, le=361)
     fps: int = Field(default=24, ge=8, le=30)
-    steps: int = Field(default=20, ge=4, le=60)
+    steps: int = Field(default=20, ge=2, le=60)
     cfg: float = Field(default=1.0, ge=1, le=10)
     seed: int = Field(default=-1, ge=-1, le=2147483647)
     turbo: bool = False
@@ -124,8 +124,13 @@ class VideoRequest(BaseModel):
 
 def workflow(r: VideoRequest, files: dict[str, str], job_id: str) -> dict[str, Any]:
     """The family's own generation graph."""
-    if catalog.profile(r.model_key).family == "minimax-h3":
+    family = catalog.profile(r.model_key).family
+    if family == "minimax-h3":
         return minimax_h3.workflow(r, files, job_id)
+    if family == "pi-h3":
+        return pi_h3.workflow(r, files, job_id)
+    if family == "eros-max":
+        return eros_max.workflow(r, files, job_id)
     return ltx25.workflow(r, files, job_id)
 
 
@@ -135,10 +140,12 @@ class VideoStudio:
         self.directory = directory or paths.local_dir() / "videos"
         self.models_dir = models_dir or Path(r"D:\Models")
         engine = getattr(images, "engine", None)
+        custom_nodes = {"pi-h3": (pi_h3.CUSTOM_NODE_NAME, pi_h3.CUSTOM_NODE_REPO, pi_h3.CUSTOM_NODE_REV)}
         self.setups = {
             p.family: KeyframeModelSetup(engine, self.models_dir / "video" / catalog.FOLDERS[p.family],
                                          [a for a in catalog.assets() if (a["role"], a["filename"], a["folder"]) in p.requirements()],
-                                         recommended_vram_gb=p.recommended_vram_gb)
+                                         recommended_vram_gb=p.recommended_vram_gb,
+                                         custom_node=custom_nodes.get(p.family))
             for p in catalog.PROFILES}
         self.lock = threading.RLock()
         self.jobs: dict[str, dict[str, Any]] = {}

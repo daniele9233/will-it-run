@@ -18,8 +18,10 @@ interface Status { available: boolean; models: VideoModel[]; jobs: Job[]; finish
 interface Clip { id: string; request: Recipe; elapsed: number; model: string; created_at?: number; output?: { width: number; height: number; fps: number; frames: number; seconds: number } | null }
 interface Keyframe { name: string; data: string; file: string }
 const H3 = "minimax-h3-fl2va";
+const PI_H3 = "pi-h3-dwd";
+const EROS_MAX = "eros-max-h3";
 const INITIAL: Recipe = { model_key: H3, image: "", images: [], prompt: "", duration_seconds: 10, width: 1344, height: 768, frames: 243, fps: 24, steps: 20, cfg: 1, seed: -1, turbo: false };
-const SIZES: Record<string, [number, number][]> = { [H3]: [[960, 544], [1152, 640], [1344, 768]], "ltx25-keyframes": [[1024, 576], [1280, 704]] };
+const SIZES: Record<string, [number, number][]> = { [H3]: [[960, 544], [1152, 640], [1344, 768]], [PI_H3]: [[864, 480], [960, 544], [1152, 640], [1344, 768]], [EROS_MAX]: [[768, 448], [960, 544], [1152, 640], [1344, 768]], "ltx25-keyframes": [[1024, 576], [1280, 704]] };
 const inputStyle = "w-full rounded-md border border-line bg-bg p-2 text-sm text-ink";
 
 function SetupPanel({ title, setup, endpoint, busy, job, ready, onAction }: {
@@ -31,10 +33,10 @@ function SetupPanel({ title, setup, endpoint, busy, job, ready, onAction }: {
     <p className="text-ink-2">{t("The upstream recipe recommends {gb} GB VRAM. Smaller GPUs are experimental.", { gb: setup.recommended_vram_gb })}{setup.environment.vram_gb != null && <> {t("Detected VRAM: {gb} GB", { gb: setup.environment.vram_gb.toFixed(1) })}</>}</p>
     <p className="break-all text-xs text-ink-3">{t("Verified model files")}: {setup.models_dir}</p>
     {setup.environment.error && <p role="alert" className="text-warn">{setup.environment.error}</p>}
-    {!setup.weights_ready && <Button className="justify-self-start" disabled={busy || running || job || !setup.environment.ready} onClick={() => onAction(() => api.post(endpoint))}>{t("Set up {model} locally", { model: title })}</Button>}
+    {(!setup.weights_ready || !setup.source_ready) && <Button className="justify-self-start" disabled={busy || running || job || !setup.environment.ready} onClick={() => onAction(() => api.post(endpoint))}>{t("Set up {model} locally", { model: title })}</Button>}
     {running && <><p role="status">{t("Downloading and verifying {model}", { model: title })} · {setup.job.percent}% · {(setup.job.received / 1e9).toFixed(1)} / {(setup.job.total / 1e9).toFixed(1)} GB</p><progress max={100} value={setup.job.percent} aria-label={t("{model} setup progress", { model: title })} className="h-2 w-full accent-accent" /><p className="break-all text-xs text-ink-3">{setup.job.file}</p><Button className="justify-self-start" onClick={() => onAction(() => api.post(`${endpoint}/cancel`))}>{t("Cancel setup")}</Button></>}
     {setup.job.error && <p role="alert" className="text-bad">{setup.job.error}</p>}
-    {setup.weights_ready && !ready && <p className="text-ink-2">{t("Setup is verified. Start or restart the shared engine to load the node and model folders.")}</p>}
+    {setup.weights_ready && setup.source_ready && !ready && <p className="text-ink-2">{t("Setup is verified. Start or restart the shared engine to load the node and model folders.")}</p>}
   </section>;
 }
 
@@ -61,7 +63,9 @@ export function VideosPage() {
   const generationJob = job?.kind === "upscale" ? undefined : job;
   const model = status.data?.models.find(m => m.key === recipe.model_key);
   const limit = model?.max_images ?? 9;
-  const isH3 = recipe.model_key === H3;
+  const isPiH3 = recipe.model_key === PI_H3;
+  const isErosMax = recipe.model_key === EROS_MAX;
+  const isH3 = recipe.model_key === H3 || isPiH3 || isErosMax;
   const textToVideo = recipe.input_mode === "text-to-video";
   const settingUp = status.data?.models.some(m => m.setup.job.status === "running");
   const multiple = model?.size_multiple ?? 32;
@@ -210,7 +214,7 @@ export function VideosPage() {
         </Select>
       </label>}
       {model && <div className="my-3 grid gap-1 text-sm">
-        {textToVideo ? <p className="text-ink-2">{t("The model generates the entire scene, including the first frame, from your prompt.")}</p> : <><strong className="text-accent">{videoInputLabel(model.max_images)}</strong><p className="text-ink-2">{videoInputDescription()}</p><p className="text-ink-2">{isH3 ? t("MiniMax H3 FL2VA: the highest quality. The first and last pictures are its trained first/last-frame task; pictures in between are pinned to their frames. 20 steps, or an 8-step Turbo draft.") : t("LTX-2.5: fast drafts and iterations. Half-resolution pass, x2 latent upscaler and a refinement pass, with every picture pinned to its frame.")}</p></>}
+        {textToVideo ? <p className="text-ink-2">{t("The model generates the entire scene, including the first frame, from your prompt.")}</p> : <><strong className="text-accent">{videoInputLabel(model.max_images)}</strong><p className="text-ink-2">{videoInputDescription()}</p><p className="text-ink-2">{isErosMax ? t("10Eros-Max: a community finetune of MiniMax H3 with the 8-step Turbo already built in, so there is no Turbo switch. It shares the MiniMax H3 encoder and VAEs, keeps synchronized audio and uses dense attention. The first and last pictures are the trained first/last-frame task; pictures in between are pinned to their frames. Unofficial and not from MiniMax: check the H3 licence before sharing results.") : isPiH3 ? t("pi-H3 DWD: few-step distillation of MiniMax H3 FL2VA that skips the video VAE decoder. Shares the MiniMax H3 base weights and keeps synchronized audio. 4 steps, or a 2-step Turbo draft.") : isH3 ? t("MiniMax H3 FL2VA: the highest quality. The first and last pictures are its trained first/last-frame task; pictures in between are pinned to their frames. 20 steps, or an 8-step Turbo draft.") : t("LTX-2.5: fast drafts and iterations. Half-resolution pass, x2 latent upscaler and a refinement pass, with every picture pinned to its frame.")}</p></>}
       </div>}
       {model && <SetupPanel title={model.name} setup={model.setup} endpoint={`/api/videos/models/${model.key}/setup`} busy={busy} job={!!job} ready={model.ready} onAction={action} />}
       <div className="my-3 rounded-lg border border-line bg-bg p-3 text-sm"><strong>1920 × 1080 · 16:9 · 30 FPS · {duration} s</strong><p className="mt-1 text-ink-2">{t("Final MP4 for a desktop hero. Motion interpolation adds new frames; Lanczos scaling produces Full HD. This is upscaled output.")}</p></div>

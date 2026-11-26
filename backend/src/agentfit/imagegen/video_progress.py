@@ -13,10 +13,10 @@ from websockets.sync.client import connect
 class VideoProgress:
     def __init__(self, graph: dict[str, Any]) -> None:
         self.samplers = [key for key, node in graph.items() if node["class_type"] in ("KSampler", "KSamplerAdvanced", "SamplerCustomAdvanced")]
-        self.phases = {key: (("decoding", 82) if node["class_type"].startswith("VAEDecode") else
+        self.phases = {key: (("decoding", 82) if node["class_type"].startswith("VAEDecode") or node["class_type"] == "DWD Decode" else
                              ("upscaling", 82) if node["class_type"] == "VSRDecode" else
                              ("encoding", 88 if node["class_type"] == "SaveVideo" else 86))
-                       for key, node in graph.items() if node["class_type"] in ("VAEDecode", "VAEDecodeAudio", "LTXVAudioVAEDecode", "VSRDecode", "CreateVideo", "SaveVideo")}
+                       for key, node in graph.items() if node["class_type"] in ("VAEDecode", "VAEDecodeAudio", "LTXVAudioVAEDecode", "DWD Decode", "VSRDecode", "CreateVideo", "SaveVideo")}
         self.frame_decoders = {key for key, node in graph.items() if node["class_type"] == "VSRDecode"}
         self.percent = 0
         self.node: str | None = None

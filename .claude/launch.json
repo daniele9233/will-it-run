@@ -2,6 +2,18 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "antig-dev",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "Set-Location D:\\reDesiGn-Motion-Design-AntiG; & node scripts/dev.mjs"],
+      "port": 4173
+    },
+    {
+      "name": "hero-sites-preview",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "$env:PORT = '4174'; & node D:\\render-work\\hero-sites\\scripts\\serve.mjs"],
+      "port": 4174
+    },
+    {
       "name": "willitrun-core",
       "runtimeExecutable": "backend\\.venv\\Scripts\\willitrun.exe",
       "runtimeArgs": ["serve", "--port", "8765"],

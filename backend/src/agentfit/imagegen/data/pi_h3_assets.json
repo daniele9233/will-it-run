@@ -1,0 +1,24 @@
+[
+  {
+    "role": "adapter_4step",
+    "folder": "loras",
+    "repo": "Lakonik/pi-H3",
+    "revision": "4a864589b0fac3d14768f932c930c4dcf1a17b56",
+    "remote_path": "pi_h3_4step_dwd_adapter_int8_convrot.safetensors",
+    "filename": "pi_h3_4step_dwd_adapter_int8_convrot.safetensors",
+    "size": 2192176240,
+    "sha256": "a2fa1caae2cd4a12f85cc3eccd2a360fe9dabf430623d47deca619605e96ee6d",
+    "url": "https://huggingface.co/Lakonik/pi-H3/resolve/4a864589b0fac3d14768f932c930c4dcf1a17b56/pi_h3_4step_dwd_adapter_int8_convrot.safetensors"
+  },
+  {
+    "role": "adapter_2step",
+    "folder": "loras",
+    "repo": "Lakonik/pi-H3",
+    "revision": "4a864589b0fac3d14768f932c930c4dcf1a17b56",
+    "remote_path": "pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
+    "filename": "pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
+    "size": 2192176240,
+    "sha256": "ef98527409eee4eaec8183265f4ee22d265680524237fae7149dbc203e11e739",
+    "url": "https://huggingface.co/Lakonik/pi-H3/resolve/4a864589b0fac3d14768f932c930c4dcf1a17b56/pi_h3_2step_dwd_adapter_int8_convrot.safetensors"
+  }
+]

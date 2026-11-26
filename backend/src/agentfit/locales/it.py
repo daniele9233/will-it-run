@@ -533,4 +533,6 @@ MESSAGES.update({
     "The upscaled video failed its resolution, frame rate, frame count or audio checks.": "Il video ingrandito non ha superato i controlli di risoluzione, frequenza, fotogrammi o audio.",
     "The source video changed during upscaling. The result was not published.": "Il video originale è cambiato durante l'ingrandimento. Il risultato non è stato pubblicato.",
     "Upscaled video not found.": "Video ingrandito non trovato.",
+    "Could not install {name}: {error}": "Impossibile installare {name}: {error}",
+    "Could not pin {name}: {error}": "Impossibile fissare la versione di {name}: {error}",
 })

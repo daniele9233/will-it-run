@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from agentfit.events import EventBus
-from agentfit.imagegen import ltx25, minimax_h3
+from agentfit.imagegen import eros_max, ltx25, minimax_h3, pi_h3
 from agentfit.imagegen import video_catalog as catalog
 from agentfit.imagegen.comfy import ComfyUnavailable
 from agentfit.imagegen.video import VideoRequest, VideoStudio, workflow
@@ -399,8 +399,9 @@ def test_download_manifest_has_pinned_verified_sources():
     import re
 
     assets = catalog.assets()
-    assert len(assets) == 10
+    assert len(assets) == 13
     assert {a["filename"] for a in assets} >= {
+        "10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors",
         "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
         "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
         "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
@@ -432,7 +433,7 @@ def test_video_api_keeps_guards_validation_playback_and_deletion(studio, monkeyp
         assert client.post("/api/videos/gallery/unknown/save", json={"path": str(tmp_path / "export.mp4")}).status_code == 401
         client.headers["Authorization"] = "Bearer test"
         state = client.get("/api/videos/status").json()
-        assert [m["key"] for m in state["models"]] == [minimax_h3.KEY, ltx25.KEY]
+        assert [m["key"] for m in state["models"]] == [minimax_h3.KEY, pi_h3.KEY, eros_max.KEY, ltx25.KEY]
         assert state["models"][0]["max_images"] == 9
         assert all(model["supports_text_to_video"] for model in state["models"])
         assert client.post("/api/videos/models/invented/setup").status_code == 404
@@ -462,7 +463,7 @@ def test_video_api_keeps_guards_validation_playback_and_deletion(studio, monkeyp
         assert client.get(f"/api/videos/gallery/{video_id}/file").status_code == 404
 
 
-@pytest.mark.parametrize("model_key", [ltx25.KEY, minimax_h3.KEY])
+@pytest.mark.parametrize("model_key", [ltx25.KEY, minimax_h3.KEY, pi_h3.KEY, eros_max.KEY])
 def test_text_to_video_keeps_its_mode_in_the_gallery_recipe(studio, model_key):
     request = VideoRequest(model_key=model_key, input_mode="text-to-video", prompt="A moving train.")
     studio.generate(request)
@@ -516,3 +517,69 @@ def test_prompt_library_round_trip_after_restart(studio):
     saved = store.save(VideoPromptInput(name="Night", prompt="A clothed adult walks.", negative=""))
     assert VideoPromptStore(studio.directory / "prompts").list() == [saved]
     assert json.dumps(saved)  # serialisable recipe metadata
+
+
+def test_pi_h3_builds_4step_and_2step_dwd_workflows_with_keyframes_and_audio():
+    r4 = VideoRequest(model_key=pi_h3.KEY, images=["a.png", "b.png", "c.png"],
+                      keyframe_times=[0, 2.5, 5], prompt="Slow push-in across an Italian square.",
+                      duration_seconds=5, seed=7)
+    assert r4.steps == 4
+    g4 = workflow(r4, files(pi_h3.KEY), "job4")
+    assert_connected(g4)
+    assert g4["5"]["class_type"] == "Load LakonLab Adapter"
+    assert g4["5"]["inputs"]["adapter_name"] == "pi_h3_4step_dwd_adapter_int8_convrot.safetensors"
+    assert g4["7"]["class_type"] == "MiniMaxH3SigmaShift"
+    assert g4["7"]["inputs"]["shift_video"] == 12.0 and g4["7"]["inputs"]["shift_audio"] == 3.0
+    assert g4["10"]["class_type"] == "pi-Flow Scheduler"
+    assert g4["10"]["inputs"]["steps"] == 4 and g4["10"]["inputs"]["max_raw_t"] == 0.96
+    assert g4["13"]["class_type"] == "DWD Decode"
+    assert g4["14"]["class_type"] == "VAEDecodeAudio"
+    assert "200" in g4 and g4["200"]["class_type"] == "MiniMaxH3AddGuide"
+
+    r2 = VideoRequest(model_key=pi_h3.KEY, input_mode="text-to-video",
+                      prompt="A quiet piazza at sunset.", duration_seconds=5, seed=9, turbo=True)
+    assert r2.steps == 2
+    g2 = workflow(r2, files(pi_h3.KEY), "job2")
+    assert_connected(g2)
+    assert g2["5"]["inputs"]["adapter_name"] == "pi_h3_2step_dwd_adapter_int8_convrot.safetensors"
+    assert g2["10"]["inputs"]["steps"] == 2 and g2["10"]["inputs"]["max_raw_t"] == 0.93
+    assert not any(n["class_type"] == "LoadImage" for n in g2.values())
+    assert g2["13"]["class_type"] == "DWD Decode"
+
+
+def test_eros_max_builds_an_8step_graph_without_a_turbo_lora_and_pins_the_middle_pictures():
+    r = VideoRequest(model_key=eros_max.KEY, images=["a.png", "b.png", "c.png"],
+                     keyframe_times=[0, 2.5, 5], prompt="A slow push-in across an Italian square.",
+                     duration_seconds=5, seed=7)
+    assert (r.steps, r.width, r.height, r.fps) == (8, 960, 544, 24)
+    graph = workflow(r, files(eros_max.KEY), "job")
+    assert_connected(graph)
+    assert graph["1"]["inputs"]["unet_name"] == "10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors"
+    assert not any(n["class_type"] in ("LoraLoaderModelOnly", "Load LakonLab Adapter") for n in graph.values())
+    assert graph["7"]["class_type"] == "MiniMaxH3SigmaShift"
+    assert (graph["7"]["inputs"]["shift_video"], graph["7"]["inputs"]["shift_audio"]) == (12.0, 3.0)
+    assert graph["9"]["inputs"]["sampler_name"] == "euler"
+    assert graph["10"]["inputs"]["scheduler"] == "simple" and graph["10"]["inputs"]["steps"] == 8
+    assert graph["10"]["inputs"]["model"] == graph["12"]["inputs"]["model"] == ["7", 0]
+    assert graph["6"]["inputs"]["first_frame"] == ["100", 0] and graph["6"]["inputs"]["last_frame"] == ["102", 0]
+    assert graph["200"]["class_type"] == "MiniMaxH3AddGuide" and graph["200"]["inputs"]["image"] == ["101", 0]
+    assert graph["14"]["class_type"] == "VAEDecodeAudio"
+
+
+def test_eros_max_has_no_turbo_switch_and_takes_a_prompt_without_pictures():
+    with pytest.raises(ValueError, match="no Turbo"):
+        VideoRequest(model_key=eros_max.KEY, images=["a.png"], prompt="move", turbo=True)
+    assert catalog.profile(eros_max.KEY).turbo_steps is None
+    r = VideoRequest(model_key=eros_max.KEY, input_mode="text-to-video", prompt="A quiet piazza.", seed=3)
+    graph = workflow(r, files(eros_max.KEY), "job")
+    assert_connected(graph)
+    assert not any(n["class_type"] == "LoadImage" for n in graph.values())
+    assert "first_frame" not in graph["6"]["inputs"] and "last_frame" not in graph["6"]["inputs"]
+
+
+def test_the_h3_conditioning_is_shared_so_minimax_still_builds_the_same_nodes():
+    r = VideoRequest(model_key=minimax_h3.KEY, images=["a.png", "b.png", "c.png"], prompt="move",
+                     keyframe_times=[0, 2.5, 5], duration_seconds=5)
+    graph = workflow(r, files(minimax_h3.KEY), "job")
+    assert {"6", "100", "101", "102", "200"} <= graph.keys()
+    assert graph["6"]["inputs"]["first_frame"] == ["100", 0] and graph["200"]["inputs"]["positive"] == ["6", 0]

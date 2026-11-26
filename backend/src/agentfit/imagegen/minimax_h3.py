@@ -73,8 +73,12 @@ def structured_prompt(text: str, indices: list[int], frames: int) -> str:
     return "\n\n".join(parts)
 
 
-def workflow(r: VideoRequest, files: dict[str, str], job_id: str) -> dict[str, Any]:
-    """Condition empty AV latents on text and any supplied keyframes."""
+def add_conditioning(graph: dict[str, Any], r: VideoRequest) -> list[Any]:
+    """Add the picture and prompt conditioning nodes (6, 100+, 200+) and return the positive output.
+
+    Expects the text encoder (2) and video VAE (3) loaders in ``graph``. With no pictures the
+    conditioning node starts from empty audio/video latents, which is Text-to-Video.
+    """
     def node(kind: str, **inputs: Any) -> dict[str, Any]:
         return {"class_type": kind, "inputs": inputs}
 
@@ -82,16 +86,6 @@ def workflow(r: VideoRequest, files: dict[str, str], job_id: str) -> dict[str, A
     if r.input_mode == "keyframes" and not 1 <= len(images) <= MAX_IMAGES:
         raise ValueError(tr("MiniMax H3 uses between 1 and {count} keyframe pictures.").format(count=MAX_IMAGES))
     indices = frame_indices(r.times(), r.seconds(), r.frames)
-    graph: dict[str, Any] = {
-        "1": node("UNETLoader", unet_name=files["high"], weight_dtype="default"),
-        "2": node("CLIPLoader", clip_name=files["encoder"], type="minimax", device="default"),
-        "3": node("VAELoader", vae_name=files["vae"]),
-        "4": node("VAELoader", vae_name=files["audio_vae"]),
-    }
-    model: list[Any] = ["1", 0]
-    if r.turbo:
-        graph["5"] = node("LoraLoaderModelOnly", model=model, lora_name=files["turbo"], strength_model=1.0)
-        model = ["5", 0]
     conditioning = node("MiniMaxH3ImageToVideo", clip=["2", 0], vae=["3", 0],
                         prompt=structured_prompt(r.prompt, indices, r.frames),
                         width=r.width, height=r.height, length=r.frames)
@@ -112,6 +106,25 @@ def workflow(r: VideoRequest, files: dict[str, str], job_id: str) -> dict[str, A
         graph[guide] = node("MiniMaxH3AddGuide", positive=positive, latent=["6", 1], frame_idx=frame,
                             vae=["3", 0], image=[load, 0])
         positive = [guide, 0]
+    return positive
+
+
+def workflow(r: VideoRequest, files: dict[str, str], job_id: str) -> dict[str, Any]:
+    """Condition empty AV latents on text and any supplied keyframes."""
+    def node(kind: str, **inputs: Any) -> dict[str, Any]:
+        return {"class_type": kind, "inputs": inputs}
+
+    graph: dict[str, Any] = {
+        "1": node("UNETLoader", unet_name=files["high"], weight_dtype="default"),
+        "2": node("CLIPLoader", clip_name=files["encoder"], type="minimax", device="default"),
+        "3": node("VAELoader", vae_name=files["vae"]),
+        "4": node("VAELoader", vae_name=files["audio_vae"]),
+    }
+    model: list[Any] = ["1", 0]
+    if r.turbo:
+        graph["5"] = node("LoraLoaderModelOnly", model=model, lora_name=files["turbo"], strength_model=1.0)
+        model = ["5", 0]
+    positive = add_conditioning(graph, r)
     graph.update({
         "8": node("RandomNoise", noise_seed=r.seed),
         "9": node("KSamplerSelect", sampler_name=SAMPLER),

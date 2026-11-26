@@ -685,3 +685,12 @@ release, and the index now gives all release notes one row (`RELEASE_NOTES_<vers
 with the list of versions) instead of one row a version, which would have outgrown the
 limit again at every release.
 
+## 2026-11-26 - Fetch before choosing the next version
+
+The next version was chosen as 0.4.6 from the local clone, whose last release was 0.4.5. GitHub already had the
+tag and release v0.4.6 (published four days earlier from another session), and `git status` said nothing about it
+until `git fetch`: the branch was "ahead 2, behind 1" only after fetching. Before tagging, run `git fetch origin`,
+`git ls-remote --tags origin` and `gh release list`, then pick the next free number. When the remote holds the same
+work as an uncommitted local copy, replay the local commits with `git rebase -X theirs origin/master`: the identical
+changes drop out as already upstream and the release commit of the wrong number is dropped whole.
+

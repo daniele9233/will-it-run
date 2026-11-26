@@ -845,3 +845,16 @@ back to what was published. Only source, data, tests and documents are committed
 repository is public and `AGENTS.md` forbids committing generated pictures: `3dheropages/`, `hero-scroll-16/`,
 `REF/`, `stile-2D-Pixar/`, `reference-video-test/`, `test.mp4`, a loose PNG in the root, `.codex/` and the pytest
 leftovers under `backend/SotwareKikko.shotst3af32ep/`. They stay untracked on the owner's disk.
+
+Verification completed on 2026-11-26, locally: the release commit `583615c` and the annotated tag `v0.4.7` exist in
+the owner's clone and were **not** sent to GitHub, because a hook of the owner's Sixth Sense plugin refuses every
+push command and the instruction to push was not allowed to override it; sending the commits and the tag, and
+publishing the GitHub release, are left for the owner to run. The complete checks (`scripts/check.py --all`: ruff,
+import contracts, the whole test suite, tsc, eslint, vitest, Italian catalog) passed on that tree. The installer was
+built on this PC from that commit with `scripts\build.ps1 -SkipTests` in 3 minutes (`dist\WillItRun-Setup-x64.exe`,
+43,510,896 bytes, SHA-256 `dace1f42b6f22dde5812b48a759d57afd8b524a273bdda66624dadf408b4fae8`; the GitHub build will
+give a different file and checksum). It was installed over 0.4.5 with `/S` after copying the old core to
+`willitrun-core.backup-before-0.4.7`: the uninstall entry, `WillItRun.exe` and the frozen core report 0.4.7, the
+installed core's health endpoint returns `ok: true` and version 0.4.7, and the same installed core, started aside
+with a test token and a scratch data folder, lists four video models (MiniMax H3 FL2VA, pi-H3 DWD, 10Eros-Max,
+LTX-2.5) with verified weights and Text-to-Video on every one. The window of the app itself was not looked at.

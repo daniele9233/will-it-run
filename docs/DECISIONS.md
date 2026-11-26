@@ -834,13 +834,14 @@ which should sit almost entirely on the card, was never run, and neither were th
 The code was reverted exactly to its state before: `catalog/declared.py` and the change to `fit/speed.py` no longer
 exist, so Inkling is estimated as dense again until someone redoes them with the facts above.
 
-## 2026-11-26 - Publish Text-to-Video, pi-H3 and 10Eros-Max as 0.4.6
+## 2026-11-26 - Publish pi-H3 and 10Eros-Max as 0.4.7
 
 The owner asked for everything to be committed and pushed, the documentation updated, a new version tagged and the
-installer put on this PC, without further questions. The release is v0.4.6: the manifests were already at 0.4.6 (the
-version bump of `Release v0.4.6` is its own commit, as in 0.4.3 to 0.4.5) and the notes are `RELEASE_NOTES_0.4.6.md`.
-Only source, data, tests and documents are committed. Left out on purpose, because the repository is public and
-`AGENTS.md` forbids committing generated pictures: `3dheropages/`, `hero-scroll-16/`, `REF/`, `stile-2D-Pixar/`,
-`reference-video-test/`, `test.mp4`, a loose PNG in the root, `.codex/` and the pytest leftovers under
-`backend/SotwareKikko.shotst3af32ep/`. They stay untracked on the owner's disk.
-
+installer put on this PC, without further questions. The first plan was 0.4.6 and it was wrong: GitHub already
+held the tag and release v0.4.6 (2026-11-22, commit `53329a7`, Text-to-Video), which the local clone had not
+fetched. The work was replayed on top of that commit, the duplicate Text-to-Video changes dropped out as already
+upstream, and the next version is 0.4.7: its manifests and `RELEASE_NOTES_0.4.7.md`; `RELEASE_NOTES_0.4.6.md` is
+back to what was published. Only source, data, tests and documents are committed. Left out on purpose, because the
+repository is public and `AGENTS.md` forbids committing generated pictures: `3dheropages/`, `hero-scroll-16/`,
+`REF/`, `stile-2D-Pixar/`, `reference-video-test/`, `test.mp4`, a loose PNG in the root, `.codex/` and the pytest
+leftovers under `backend/SotwareKikko.shotst3af32ep/`. They stay untracked on the owner's disk.

@@ -23,6 +23,7 @@ import {
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { version } from "../../package.json";
 import { gbFromMb } from "../lib/format";
 import { useBus, useInterval } from "../lib/hooks";
 import { type PageId, useApp } from "../lib/store";
@@ -148,7 +149,7 @@ function StatusArea() {
   const loaded = live?.loaded.length ?? 0;
 
   return (
-    <div className="grid gap-2.5 border-t border-line px-4 py-3 text-xs">
+    <div className="grid shrink-0 gap-2.5 border-t border-line px-4 py-3 text-xs">
       <button
         type="button"
         onClick={() => navigate("settings")}
@@ -184,6 +185,7 @@ function StatusArea() {
         </div>
         <Meter value={ramTotal ? ramUsed / ramTotal : 0} tone="off" label={t("System memory in use")} height={4} />
       </div>
+      <p className="selectable tabular text-ink-2">{t("Version {version}", { version })}</p>
     </div>
   );
 }

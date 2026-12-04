@@ -2055,6 +2055,7 @@ export const it: Record<string, string> = {
   "Verify downloads": "Verifica i download",
   "VERIFYING": "VERIFICA",
   "Verifying Hi3D weights…": "Verifica pesi Hi3D…",
+  "Version {version}": "Versione {version}",
   "Video (Wan) — has no effect on an image": "Video (Wan) — su un'immagine non ha effetto",
   "Video file path": "Percorso del file video",
   "Video gallery": "Galleria video",

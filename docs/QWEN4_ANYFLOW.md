@@ -39,6 +39,8 @@ The 3090 throughput cannot validate a 1M window on 16 GB.
   resolves the current file list, sizes, and hashes through the Hub. The direct downloader
   queues every model shard. The full-context checkbox sends the exact request and checks the
   context value LM Studio returns. Ordinary loads retain their existing fit-based settings.
+  The catalog entry appears before installation. The installed filter shows Qwen4 after its GGUF
+  files have downloaded and the LM Studio runtime reports the model.
 - Confirm that the installed LM Studio engine recognizes the `qwen4exp` GGUF architecture.
   The available local LM Studio runtime could not be exercised during this review. A GGUF's native
   context limit is a model capability and does not attest to an engine's ability to allocate it.

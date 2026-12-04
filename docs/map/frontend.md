@@ -70,7 +70,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `components/ModelThumbnail.tsx` | 42 | ModelThumbnail |  |  |
 | `components/PlacePicker.tsx` | 127 | Place, PlacePicker |  |  |
 | `components/RunComposer.tsx` | 370 | RunComposer | `/api/brain/lookup` |  |
-| `components/Shell.tsx` | 408 | Mark, Shell |  | 3d.job |
+| `components/Shell.tsx` | 410 | Mark, Shell |  | 3d.job |
 | `components/ThreeDLab.tsx` | 84 | ThreeDLab | `/api/3d/lab/action`, `/api/3d/lab/generate`, `/api/3d/lab/import`, `/api/3d/lab/splats`, `/api/3d/lab/splats/{}/file`, `/api/3d/lab/status` |  |
 | `components/ui.tsx` | 439 | cx, toneVar, Button, IconButton, Badge, FitBadge, StatusDot +25 |  |  |
 | `components/VideoCollections.tsx` | 147 | VideoCollections | `/api/videos/collections/{}/entries`, `/api/videos/collections/{}/entries/{}` |  |

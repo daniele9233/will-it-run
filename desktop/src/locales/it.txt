@@ -2220,6 +2220,7 @@ For maximum fidelity, save Original detailed. Web triangle and texture settings 
 Compare original and Web ||| Confronta originale e Web
 Studio ||| Studio
 Preview version ||| Versione anteprima
+Version {version} ||| Versione {version}
 Model preview ||| Anteprima modello
 View Web copy ||| Visualizza copia Web
 Completing Three.js scene… ||| Completamento scena Three.js…

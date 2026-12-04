@@ -225,6 +225,12 @@ def install_routes(app: FastAPI, svc: AppServices, guard: list[Any]) -> None:
         studio.components.invalidate()
         return result
 
+    @app.post("/api/images/engine/restart", dependencies=guard)
+    def images_engine_restart() -> dict[str, Any]:
+        result = studio.engine.restart()
+        studio.components.invalidate()
+        return result
+
     # -- components and downloads ------------------------------------------
     @app.get("/api/images/components", dependencies=guard)
     def images_components() -> dict[str, Any]:

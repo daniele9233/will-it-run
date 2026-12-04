@@ -9,6 +9,7 @@ import { t } from "../lib/i18n";
 import { VideoJobProgress, type VideoJob } from "../components/VideoJobProgress";
 import { VideoPlayer } from "../components/VideoPlayer";
 import { VideoUpscalePanel } from "../components/VideoUpscalePanel";
+import { LayoutToRenderPanel } from "../components/LayoutToRenderPanel";
 import type { VideoCollection, VideoCollectionEntry, VideoInputMode, VideoModel, VideoSetupStatus } from "../lib/types";
 import { defaultKeyframeTimes, galleryClipLabel, keyframeTimesProblem, videoFrameCount, videoInputDescription, videoInputLabel } from "../lib/video";
 
@@ -69,6 +70,7 @@ export function VideosPage() {
   const isErosMax = recipe.model_key === EROS_MAX;
   const isH3 = recipe.model_key === H3 || isPiH3 || isErosMax;
   const textToVideo = recipe.input_mode === "text-to-video";
+  const layoutMode = model?.input_mode === "layout";
   const settingUp = status.data?.models.some(m => m.setup.job.status === "running");
   const multiple = model?.size_multiple ?? 32;
   const resolutions = (SIZES[recipe.model_key] ?? [[1280, 704]]).map(([w, h]) => (portrait ? [h, w] : [w, h]).map(n => Math.ceil(n / multiple) * multiple));
@@ -195,11 +197,7 @@ export function VideosPage() {
   return <div className="mx-auto grid min-h-0 w-full max-w-[1500px] flex-1 content-start gap-5 overflow-y-auto p-6">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="flex items-center gap-2 text-2xl font-semibold"><Film size={24} />{t("Videos")}</h1><p className="mt-1 text-sm text-ink-2">{t("Generate video and audio locally from a prompt or keyframe pictures.")}</p></div>
-      <div className="flex flex-wrap gap-2"><Button icon={<Library size={14} />} onClick={() => collectionsSection.current?.scrollIntoView({ block: "start" })}>{t("Prompt collections")}</Button><Button icon={<Bookmark size={14} />} onClick={() => librarySection.current?.scrollIntoView({ block: "start" })}>{t("Saved video prompts")}</Button><Button icon={<RefreshCw size={14} />} onClick={() => { status.reload(); gallery.reload(); }}>{t("Refresh")}</Button><Button loading={busy} onClick={() => void action(() => api.post("/api/images/engine/start"))}>{t("Start engine")}</Button><Button disabled={!!job || busy || !status.data?.available} onClick={() => void action(async () => {
-        const result = await api.post<{ stopped: boolean }>("/api/images/engine/stop");
-        if (!result.stopped) throw new Error(t("The engine was started outside Will It Run. Stop it there before restarting here."));
-        await api.post("/api/images/engine/start");
-      })}>{t("Restart engine")}</Button><Button disabled={!!job || busy} onClick={() => void action(() => api.post("/api/images/free"))}>{t("Free VRAM")}</Button></div>
+      <div className="flex flex-wrap gap-2"><Button icon={<Library size={14} />} onClick={() => collectionsSection.current?.scrollIntoView({ block: "start" })}>{t("Prompt collections")}</Button><Button icon={<Bookmark size={14} />} onClick={() => librarySection.current?.scrollIntoView({ block: "start" })}>{t("Saved video prompts")}</Button><Button icon={<RefreshCw size={14} />} onClick={() => { status.reload(); gallery.reload(); }}>{t("Refresh")}</Button><Button loading={busy} disabled={busy || !!status.data?.available} onClick={() => void action(() => api.post("/api/images/engine/start"))}>{t("Start engine")}</Button><Button loading={busy} disabled={!!job || busy || !status.data?.available} onClick={() => void action(() => api.post("/api/images/engine/restart"))}>{t("Restart engine")}</Button><Button disabled={!!job || busy} onClick={() => void action(() => api.post("/api/images/free"))}>{t("Free VRAM")}</Button></div>
     </header>
     {(error || status.error || gallery.error) && <p role="alert" className="rounded-lg border border-bad p-3 text-bad">{error || status.error || gallery.error}</p>}
     <VideoUpscalePanel clips={clips} locked={busy || !!job} onChange={status.reload} />
@@ -217,16 +215,17 @@ export function VideosPage() {
         </Select>
       </label>}
       {model && <div className="my-3 grid gap-1 text-sm">
-        {textToVideo ? <p className="text-ink-2">{t("The model generates the entire scene, including the first frame, from your prompt.")}</p> : <><strong className="text-accent">{videoInputLabel(model.max_images)}</strong><p className="text-ink-2">{videoInputDescription()}</p><p className="text-ink-2">{isErosMax ? t("10Eros-Max: a community finetune of MiniMax H3 with the 8-step Turbo already built in, so there is no Turbo switch. It shares the MiniMax H3 encoder and VAEs, keeps synchronized audio and uses dense attention. The first and last pictures are the trained first/last-frame task; pictures in between are pinned to their frames. Unofficial and not from MiniMax: check the H3 licence before sharing results.") : isPiH3 ? t("pi-H3 DWD: few-step distillation of MiniMax H3 FL2VA that skips the video VAE decoder. Shares the MiniMax H3 base weights and keeps synchronized audio. 4 steps, or a 2-step Turbo draft.") : isH3 ? t("MiniMax H3 FL2VA: the highest quality. The first and last pictures are its trained first/last-frame task; pictures in between are pinned to their frames. 20 steps, or an 8-step Turbo draft.") : t("LTX-2.5: fast drafts and iterations. Half-resolution pass, x2 latent upscaler and a refinement pass, with every picture pinned to its frame.")}</p></>}
+        {layoutMode ? <p className="text-ink-2">{t("LTX 2.5 — Layout to Render: video-to-video. A grey layout animation from Blender or another 3D tool sets the camera and the objects; a Look Still sets the look. It uses the LTX-2.5 files already installed plus the Layout to Render adapter.")}</p> : textToVideo ? <p className="text-ink-2">{t("The model generates the entire scene, including the first frame, from your prompt.")}</p> : <><strong className="text-accent">{videoInputLabel(model.max_images)}</strong><p className="text-ink-2">{videoInputDescription()}</p><p className="text-ink-2">{isErosMax ? t("10Eros-Max: a community finetune of MiniMax H3 with the 8-step Turbo already built in, so there is no Turbo switch. It shares the MiniMax H3 encoder and VAEs, keeps synchronized audio and uses dense attention. The first and last pictures are the trained first/last-frame task; pictures in between are pinned to their frames. Unofficial and not from MiniMax: check the H3 licence before sharing results.") : isPiH3 ? t("pi-H3 DWD: few-step distillation of MiniMax H3 FL2VA that skips the video VAE decoder. Shares the MiniMax H3 base weights and keeps synchronized audio. 4 steps, or a 2-step Turbo draft.") : isH3 ? t("MiniMax H3 FL2VA: the highest quality. The first and last pictures are its trained first/last-frame task; pictures in between are pinned to their frames. 20 steps, or an 8-step Turbo draft.") : t("LTX-2.5: fast drafts and iterations. Half-resolution pass, x2 latent upscaler and a refinement pass, with every picture pinned to its frame.")}</p></>}
       </div>}
       {model && <SetupPanel title={model.name} setup={model.setup} endpoint={`/api/videos/models/${model.key}/setup`} busy={busy} job={!!job} ready={model.ready} isolated={isAnyFlow} onAction={action} />}
-      <div className="my-3 rounded-lg border border-line bg-bg p-3 text-sm"><strong>1920 × 1080 · 16:9 · 30 FPS · {duration} s</strong><p className="mt-1 text-ink-2">{t("Final MP4 for a desktop hero. Motion interpolation adds new frames; Lanczos scaling produces Full HD. This is upscaled output.")}</p></div>
-      {status.data && !status.data.finishing.ready && <p role="alert" className="text-warn">{t("Local FFmpeg and FFprobe are needed to finish Full HD videos.")}</p>}
-      <div className="grid gap-1 text-xs">{model?.components.map(c => <div key={c.name} className="flex gap-2"><span className={c.visible ? "text-ok" : "text-warn"}>{c.visible ? t("Ready") : !c.size_valid ? t("Incomplete model file") : c.source_present ? t("Restart engine to detect the local file") : t("Not available to the engine")}</span><span className="break-all text-ink-2">{c.name}</span></div>)}</div>
+      {!layoutMode && <div className="my-3 rounded-lg border border-line bg-bg p-3 text-sm"><strong>1920 × 1080 · 16:9 · 30 FPS · {duration} s</strong><p className="mt-1 text-ink-2">{t("Final MP4 for a desktop hero. Motion interpolation adds new frames; Lanczos scaling produces Full HD. This is upscaled output.")}</p></div>}
+      {!layoutMode && status.data && !status.data.finishing.ready && <p role="alert" className="text-warn">{t("Local FFmpeg and FFprobe are needed to finish Full HD videos.")}</p>}
+      <div className="grid gap-1 text-xs">{model?.components.map(c => <div key={c.name} className="flex gap-2"><span className={c.visible ? "text-ok" : "text-warn"}>{c.visible ? t("Ready") : !c.size_valid ? t("Incomplete model file") : c.source_present ? t("Restart engine to detect the local file") : t("Not available to the engine")}</span><span className="break-all text-ink-2">{c.name}</span>{c.gated && !c.visible && c.page && <span className="text-ink-3">{t("Gated: accept its conditions on {page} with your Hugging Face account and sign in on this PC with hf auth login.", { page: c.page })}</span>}</div>)}</div>
       {!isAnyFlow && !status.data?.available && <p className="mt-2 text-sm text-warn">{t("Start the shared Images and Videos engine here.")}</p>}
       {!!model?.missing_nodes.length && <p className="mt-2 text-sm text-warn">{t("Missing engine nodes")}: {model?.missing_nodes.join(", ")}</p>}
     </section>
     <div className="grid items-start gap-5 xl:grid-cols-[420px_1fr]">
+      {layoutMode && model ? <LayoutToRenderPanel model={model} engineReady={!!status.data?.available} locked={busy || !!job} job={generationJob} last={last} onAction={action} /> :
       <section ref={generatorSection} className="grid gap-4 rounded-xl border border-line bg-surface p-4">
         <h2 className="font-semibold">{textToVideo ? t("Text-to-Video") : t("Keyframes")}</h2>
         {!textToVideo && <>
@@ -271,7 +270,7 @@ export function VideosPage() {
         {(generationJob || last) && <VideoJobProgress job={(generationJob || last)!} />}
         {generationJob && <Button onClick={() => void action(() => api.post(`/api/videos/jobs/${generationJob.id}/cancel`))}>{t("Cancel")}</Button>}
         {last?.status === "failed" && <p role="alert" className="text-sm text-bad">{last.error}</p>}
-      </section>
+      </section>}
       <section className="grid content-start gap-4 rounded-xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="font-semibold">{t("Video gallery")} {clips.length > 0 && <span className="font-normal text-ink-3">({clips.length})</span>}</h2>

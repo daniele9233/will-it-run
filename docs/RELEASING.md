@@ -8,6 +8,10 @@ with the installer and its SHA-256 checksum. Anyone can download the latest one 
 
 ### Installer builds on GitHub
 
+When a version change reaches `master` with its release notes and no existing tag,
+the release workflow builds and verifies the installer first, then creates the tag
+on that exact commit and publishes the installer and checksum together.
+
 Publishing a release also starts `.github/workflows/release.yml` on a clean
 Windows runner. It checks that the tag matches the application version, runs
 `python -X utf8 scripts/check.py --all`, builds the core and installer, then

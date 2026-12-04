@@ -84,6 +84,7 @@ Invoke-Step "Freeze the core (PyInstaller)" {
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\trellis_blender.py');agentfit/imagegen" `
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\hi3d_worker.py');agentfit/imagegen" `
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\lab_worker.py');agentfit/imagegen" `
+        --add-data "$(Join-Path $backend 'src\agentfit\imagegen\data\comfy_nodes\WillItRun-LTX\__init__.py');agentfit/imagegen/data/comfy_nodes/WillItRun-LTX" `
         --add-data "$(Join-Path $backend 'src\agentfit\media_runtime.py');agentfit" `
         --collect-submodules uvicorn --collect-submodules langgraph --collect-submodules langchain_core `
         --collect-submodules anthropic --collect-submodules httpx2 `

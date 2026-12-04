@@ -52,7 +52,7 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_hardware.py` | 29 |  | core, hardware |
 | `test_hi3d.py` | 9 | Refinement persistence, queue exclusivity and asset integrity without GPU/WSL/network. | api, core, imagegen |
 | `test_i18n.py` | 11 | Localization of text the core produces, and the accuracy reference table. | arena, core, fit, locales, teams, workflows |
-| `test_imagegen.py` | 52 | The image studio: templates, components, downloads, plans and a full generation. | api, core, imagegen |
+| `test_imagegen.py` | 59 | The image studio: templates, components, downloads, plans and a full generation. | api, core, imagegen |
 | `test_importer.py` | 14 | Importing the files people already have: recognition, placement, idempotency, LoRA conversion. | core, imagegen |
 | `test_lmstudio.py` | 37 | LM Studio integration against a mocked HTTP server and a fake CLI. | core, lmstudio |
 | `test_media_runtime.py` | 11 | Published-hash verification and disk/path safety use HTTP fakes only. | core |
@@ -67,9 +67,10 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_video.py` | 32 | Video workflow and lifecycle, without ComfyUI, GPU, network or user data. | api, core, imagegen |
 | `test_video_collections.py` | 4 | Prompt collections: finished videos kept with the prompts that made them. | api, core, imagegen |
 | `test_video_finish.py` | 7 | Finishing contracts without external programs, network, GPU or owner data. | core, imagegen |
+| `test_video_layout.py` | 18 | LTX-2.5 Layout to Render: graph, validation, layout intake and the gated adapter, without ComfyUI or network. | core, imagegen |
 | `test_video_progress.py` | 6 | Video progress belongs to one prompt and never turns socket loss into job failure. | imagegen |
 | `test_video_prompts.py` | 4 | Prompt pairs persist as text, without starting a model or touching owner data. | imagegen |
 | `test_video_setup.py` | 11 | Verified, resumable video model setup and graph progress, using HTTP fakes, never GPU or owner data. | core, imagegen |
 | `test_workflows.py` | 77 | Workflow DSL, validator, tools and the LangGraph engine. | core, teams, workflows |
 
-Front-end tests: `lib/arena.test.ts`, `lib/brainGraph.test.ts`, `lib/cloneSite.test.ts`, `lib/dna.test.ts`, `lib/format.test.ts`, `lib/hooks.test.ts`, `lib/i18n.test.ts`, `lib/imageSampling.test.ts`, `lib/imageSave.test.ts`, `lib/imageView.test.ts`, `lib/liveRun.test.ts`, `lib/masterPrompts.test.ts`, `lib/mirror.test.ts`, `lib/modelFilters.test.ts`, `lib/models.test.ts`, `lib/runSource.test.ts`, `lib/video.test.ts`, `lib/videoSave.test.ts`, `lib/workflow.test.ts`
+Front-end tests: `lib/arena.test.ts`, `lib/brainGraph.test.ts`, `lib/cloneSite.test.ts`, `lib/dna.test.ts`, `lib/format.test.ts`, `lib/hooks.test.ts`, `lib/i18n.test.ts`, `lib/imageSampling.test.ts`, `lib/imageSave.test.ts`, `lib/imageView.test.ts`, `lib/layout.test.ts`, `lib/liveRun.test.ts`, `lib/masterPrompts.test.ts`, `lib/mirror.test.ts`, `lib/modelFilters.test.ts`, `lib/models.test.ts`, `lib/runSource.test.ts`, `lib/video.test.ts`, `lib/videoSave.test.ts`, `lib/workflow.test.ts`

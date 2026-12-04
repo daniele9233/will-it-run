@@ -8,10 +8,10 @@ import pytest
 from pydantic import ValidationError
 
 from agentfit.events import EventBus
-from agentfit.imagegen import anyflow, eros_max, ltx25, minimax_h3, pi_h3
+from agentfit.imagegen import anyflow, eros_max, ltx25, ltx25_layout, minimax_h3, pi_h3
 from agentfit.imagegen import video_catalog as catalog
 from agentfit.imagegen.comfy import ComfyUnavailable
-from agentfit.imagegen.video import VideoRequest, VideoStudio, workflow
+from agentfit.imagegen.video import VideoRequest, VideoStudio, check_request, workflow
 
 
 class FakeVideoClient:
@@ -40,9 +40,7 @@ class FakeVideoClient:
         for selected in catalog.PROFILES:
             if selected.key == anyflow.KEY:
                 continue
-            graph = workflow(VideoRequest(model_key=selected.key, images=["a.png", "b.png", "c.png"], prompt="check",
-                                          turbo=selected.turbo_steps is not None),
-                             {role: name for role, name, _ in selected.requirements()}, "check")
+            graph = workflow(check_request(selected), {role: name for role, name, _ in selected.requirements()}, "check")
             classes |= {node["class_type"] for node in graph.values()}
         return {name: {} for name in classes}
 
@@ -424,18 +422,20 @@ def test_download_manifest_has_pinned_verified_sources():
     import re
 
     assets = catalog.assets()
-    assert len(assets) == 13
+    assert len(assets) == 14
     assert {a["filename"] for a in assets} >= {
         "10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors",
         "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
         "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+        "ltx-2.5-22b-ic-lora-layout-to-render-1.0.safetensors",
         "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
         "minimax_h3_fl2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors"}
     # The removed profiles stay removed: no Ref2VA, MSR LoRA, VSA gate or Wan VACE weights.
     assert not any(word in a["filename"] for a in assets for word in ("ref2va", "MSR", "vsa_gate", "wan"))
     for item in assets:
         assert item["url"].startswith("https://huggingface.co/")
-        assert re.fullmatch("[a-f0-9]{64}", item["sha256"])
+        # A gated repository hides the hash without a login: it is read from the publisher at download time.
+        assert re.fullmatch("[a-f0-9]{64}", item["sha256"]) if not item.get("gated") else item["sha256"] is None
         assert re.fullmatch("[a-f0-9]{40}", item["revision"])
         assert item["revision"] in item["url"] and item["size"] > 0
 
@@ -458,9 +458,9 @@ def test_video_api_keeps_guards_validation_playback_and_deletion(studio, monkeyp
         assert client.post("/api/videos/gallery/unknown/save", json={"path": str(tmp_path / "export.mp4")}).status_code == 401
         client.headers["Authorization"] = "Bearer test"
         state = client.get("/api/videos/status").json()
-        assert [m["key"] for m in state["models"]] == [minimax_h3.KEY, pi_h3.KEY, eros_max.KEY, ltx25.KEY, anyflow.KEY]
+        assert [m["key"] for m in state["models"]] == [minimax_h3.KEY, pi_h3.KEY, eros_max.KEY, ltx25.KEY, anyflow.KEY, ltx25_layout.KEY]
         assert state["models"][0]["max_images"] == 9
-        assert all(model["supports_text_to_video"] for model in state["models"])
+        assert all(model["supports_text_to_video"] for model in state["models"] if model["input_mode"] != "layout")
         assert client.post("/api/videos/models/invented/setup").status_code == 404
         assert client.post("/api/videos/ref2va/setup").status_code == 404
         assert client.get("/api/videos/flow").status_code == 404

@@ -1,6 +1,10 @@
 name: Release installer
 
 on:
+  push:
+    branches: [master]
+    paths:
+      - backend/src/agentfit/branding.py
   release:
     types: [published]
   workflow_dispatch:
@@ -13,6 +17,9 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-installer
+
 jobs:
   installer:
     name: Verify, build and attach Windows installer
@@ -21,45 +28,66 @@ jobs:
     permissions:
       contents: write
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
       AGENTFIT_HOME: ${{ github.workspace }}/.release-data
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
           persist-credentials: false
 
+      - name: Validate release version
+        id: version
+        run: |
+          $version = (Get-Content desktop/package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
+          $tag = "v$version"
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid release tag' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            $notes = "docs/RELEASE_NOTES_$version.md"
+            if (-not (Test-Path -LiteralPath $notes)) { throw "Missing $notes" }
+            git ls-remote --exit-code origin "refs/tags/$tag" | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+              Add-Content $env:GITHUB_OUTPUT 'build=false'
+              exit 0
+            }
+            if ($LASTEXITCODE -ne 2) { throw 'Could not verify the remote tag' }
+            Add-Content $env:GITHUB_ENV "RELEASE_TAG=$tag"
+          } elseif ($env:RELEASE_TAG -ne $tag) {
+            throw 'The tag and application version differ'
+          }
+          Add-Content $env:GITHUB_OUTPUT 'build=true'
+
       - uses: actions/setup-python@v5
+        if: steps.version.outputs.build == 'true'
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: backend/pyproject.toml
 
       - uses: actions/setup-node@v4
+        if: steps.version.outputs.build == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: desktop/package-lock.json
 
       - name: Install build dependencies
+        if: steps.version.outputs.build == 'true'
         run: |
           python -m venv backend/.venv
           backend/.venv/Scripts/python.exe -m pip install -e "backend[dev]"
           npm ci --prefix desktop
 
-      - name: Check tag and application version
-        run: |
-          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid release tag' }
-          $version = (Get-Content desktop/package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
-          if ($env:RELEASE_TAG -ne "v$version") { throw 'The tag and application version differ' }
-
       - name: Run the complete project checks
+        if: steps.version.outputs.build == 'true'
         run: python -X utf8 scripts/check.py --all
 
       - name: Build the frozen core and Windows installer
+        if: steps.version.outputs.build == 'true'
         run: .\scripts\build.ps1 -SkipTests
 
       - name: Prepare installer and checksum
+        if: steps.version.outputs.build == 'true'
         run: |
           $version = $env:RELEASE_TAG.Substring(1)
           $assetName = "WillItRun-$version-Setup-x64.exe"
@@ -69,9 +97,28 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
           [IO.File]::WriteAllText("$asset.sha256", "$hash *$assetName`n", [Text.UTF8Encoding]::new($false))
 
+      - name: Retain the verified installer
+        if: steps.version.outputs.build == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: willitrun-windows-x64
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Attach the verified installer to this release
+        if: steps.version.outputs.build == 'true' && github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $asset = "dist/release/WillItRun-$($env:RELEASE_TAG.Substring(1))-Setup-x64.exe"
           gh release upload $env:RELEASE_TAG $asset "$asset.sha256" --clobber --repo $env:GITHUB_REPOSITORY
+
+      - name: Publish the verified installer for this version
+        if: steps.version.outputs.build == 'true' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:RELEASE_TAG.Substring(1)
+          $asset = "dist/release/WillItRun-$version-Setup-x64.exe"
+          gh release create $env:RELEASE_TAG $asset "$asset.sha256" --target $env:GITHUB_SHA --title "Will It Run $version" --notes-file "docs/RELEASE_NOTES_$version.md" --repo $env:GITHUB_REPOSITORY

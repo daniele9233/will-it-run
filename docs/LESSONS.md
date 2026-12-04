@@ -700,3 +700,38 @@ changes drop out as already upstream and the release commit of the wrong number 
 A split GGUF appears once in model search, sized as the whole set. The direct downloader needs each individual
 size and digest, including the first shard. Retaining those records in catalog metadata prevents the first
 shard from being downloaded and verified against the size of the whole model. LM Studio delegates its own downloads.
+
+## 2026-11-27 - A video guided by a layout copies the first picture you give it
+
+With Layout to Render, a Look Still that is photographic but not aligned with the layout is copied into the first frames
+and the clip then morphs to the layout (edge recall 0.73 against 0.96). A free Qwen edit of the rendered frame moved the
+camera and invented objects (a pool, a pergola, an arch). What worked: img2img at denoise 0.45 from the layout's own
+rendered frame, then check the contours of the layout drawn over the picture before using it. A realistic result needs
+a realistic Look Still; the 3D layout itself can stay crude, and polishing it (a million instanced leaves) cost hours
+without changing that.
+
+## 2026-11-27 - Do not trust a graph written from a model card; and say when the plan changes
+
+Two avoidable costs in one session. The graph for a gated model was written from its model card because the official
+workflow was not readable; it was wrong (the Look Still goes at RoPE position -1) and only the real file showed it.
+Read the official workflow first when access can be had, or label the graph as unverified. And a change of method
+(from short keyframe clips to a Blender layout) was started without telling the owner why: a continuous camera move
+with an orbit or a fly-through cannot come from chained 2 to 4 second clips, which also drift between clips. Say so
+before building anything that takes hours.
+
+## 2026-11-27 - Shell heredocs mangle Windows paths and apostrophes here
+
+Python written inside a bash heredoc turned `\r`, `\b`, `\a` in a Windows path into control characters (a script that
+parsed no more), and a block with an apostrophe in text ended the heredoc early. Write the file with the editor tools,
+or use forward slashes.
+
+## 2026-12-01 - An externally started ComfyUI hides Will It Run's video model folders
+
+When ComfyUI is started outside Will It Run (e.g. Comfy Desktop 2 or another local app, or left orphaned on port 8188),
+it does not receive Will It Run's launch-only `--extra-model-paths-config video-model-paths.yaml` argument. Every video
+model and RelayVSR scale then reports `weights_ready=True` on disk yet `visible=False` and `ready=False`, and the old
+Restart button failed because `engine.stop()` refused any process not owned by Will It Run. Two fixes prevent the trap:
+register the shared `D:\Models\video\{minimaxh3,ltx25,relayvsr}` folders in ComfyUI's own `extra_model_paths.yaml`
+(ComfyUI's `folder_paths.add_model_folder_path` deduplicates identical paths), and provide `POST /api/images/engine/restart`
+(`ComfyEngine.restart`) which restarts an idle local ComfyUI process after matching its script path to the configured installation. It includes a
+Windows venv launcher parent only when that path also matches, and refuses unreadable or busy queues and non-loopback hosts.

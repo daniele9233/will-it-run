@@ -9,7 +9,8 @@ from agentfit.imagegen import video_finish as finish
 from agentfit.imagegen.video import VideoRequest
 
 
-@pytest.mark.parametrize("selected", [p for p in catalog.PROFILES if p.max_images], ids=lambda p: p.key)
+# Layout to Render follows its layout clip and has no Full HD finishing (tests/test_video_layout.py).
+@pytest.mark.parametrize("selected", [p for p in catalog.PROFILES if p.input_mode == "keyframes"], ids=lambda p: p.key)
 @pytest.mark.parametrize("seconds", [6, 15])
 def test_duration_generates_the_whole_interval_at_each_models_native_rate(selected, seconds):
     r = VideoRequest(model_key=selected.key, images=["start.png", "end.png"], prompt="move", duration_seconds=seconds, frames=33)

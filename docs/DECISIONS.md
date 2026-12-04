@@ -866,3 +866,34 @@ that fills the runtime slot. The 1M ceiling is model metadata. Speed at 1M requi
 AnyFlow imports the pinned upstream diffusion implementation in a private runtime. The Wan2.1 T2V adapter
 gets its own Videos profile, the official settings, and the same finishing and gallery as ComfyUI videos.
 See [Qwen4 and AnyFlow 2.0](QWEN4_ANYFLOW.md) for the comparison and remaining hardware verification.
+
+## 2026-11-27 - LTX 2.5 Layout to Render is a fifth video profile, not a mode of the keyframe one
+
+The owner asked for the LTX-2.5 22B IC-LoRA Layout to Render model, to turn Blender scenes into video. It is video to
+video (a grey layout clip plus a Look Still), so it has its own profile `ltx25-layout-to-render`
+(`imagegen/ltx25_layout.py`), input mode `layout`, and none of the keyframe profile's options (no Full HD finishing, no
+negative prompt, no Turbo, no slow motion): the output follows the layout's timing and is silent. Every base file is
+the LTX-2.5 one already installed, in the same folder; only the 1.31 GB adapter is new.
+
+- The adapter's repository is gated. The setup uses the owner's own Hugging Face login, sends it only to huggingface.co,
+  and reads the file's SHA-256 from the Hub API for the pinned revision at download time (the API masks it, with
+  asterisks, for an account that was not granted access, which is also how the app tells "not granted" from "wrong
+  hash"). The manifest holds a null hash and `gated: true`; a gated asset is never trusted without that check.
+- One tiny ComfyUI node ships with the app (`data/comfy_nodes/WillItRun-LTX`) instead of installing Lightricks'
+  ComfyUI-LTXVideo, which needs five Python packages the engine's environment lacks (including OpenImageIO). It differs
+  from the core `LTXVAddGuide` in one thing: a negative frame index is a RoPE position before the clip (the Look Still at
+  -1), not "counted from the end". The setup copies it and compares it byte for byte.
+- The layout is measured with ffprobe when it is uploaded (`POST /api/videos/layout`) and the generator refuses one it
+  has not measured: wrong frame rate, fewer frames than asked, a size that would stretch it. Sizes up to 1920 are allowed
+  for this profile only (`VideoProfile.max_side`), the model card's 1920 x 1088.
+- The first graph was written from the model card because the official workflow JSON is gated too. It was wrong in two
+  places (Look Still pasted in frame 0 instead of the RoPE -1 guide; a joint audio latent) and was corrected the day
+  access was granted; the docs say so. Verified: 33, 73 and 97 frames really generated and measured (see
+  `docs/VIDEO_STUDIO.md`). Not committed; the installed app has none of this until it is rebuilt.
+
+## 2026-12-04 - Layout to Render and AnyFlow share the 0.4.9 release
+
+The Layout profile, bundled node and ComfyUI model-path registration now coexist with the
+isolated AnyFlow runner and Qwen4 catalog. A local ComfyUI restart requires a readable empty
+queue and matches the configured script before stopping an external process. On a version bump
+on master, the release workflow can build and publish a new Windows tag with its verified assets.

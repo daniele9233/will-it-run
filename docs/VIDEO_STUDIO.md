@@ -124,6 +124,59 @@ any number of anchors in between. LTX-2.5's native `LTXVAddGuide` does the same 
 fraction of the time and is the iteration model. Wan 2.2 Fun Camera/InP were considered: they
 take a camera trajectory or two ends, not several anchors, and are an older generation.
 
+## LTX 2.5 — Layout to Render (since 2026-11-27)
+
+The video-to-video profile `ltx25-layout-to-render` ships in 0.4.9. It runs Lightricks'
+**LTX-2.5 22B IC-LoRA Layout to Render** adapter on the distilled LTX-2.5 already used by the keyframe profile.
+A grey layout animation (a clay or blocking render from Blender, Unreal or similar) sets the camera, the movement and
+where every object sits; a **Look Still** (the art-directed first frame, made from the same layout frame with any
+image model, never the grey frame itself) sets palette, light and materials.
+
+- **Files.** It shares `D:\Models\video\ltx25` with the keyframe profile (INT8 transformer, Gemma 4 12B INT8 encoder,
+  video and audio VAE, x2 latent upscaler) and adds only `loras/ltx-2.5-22b-ic-lora-layout-to-render-1.0.safetensors`
+  (1.31 GB, revision `892901ee`). Nothing is downloaded twice. The engine maps `ltx25/loras` when the folder exists,
+  so restart the engine once after the first download.
+- **Gated adapter.** The Hugging Face repository asks its owner's account to accept the conditions. The setup then
+  uses the owner's own login (`hf auth login`, or `HF_TOKEN`), sends it only to huggingface.co, never logs it, and
+  reads the file's SHA-256 from the publisher's API for the pinned revision (the API hides it without a login), then
+  verifies the download against it. Without a login the setup says exactly that and stops.
+- **Graph** (`imagegen/ltx25_layout.py`), checked against the official
+  `LTX-2.5_ICLoRA_Layout_To_Render_Two_Stage_Distilled.json` (read on 2026-11-27, after access was granted). Stage 1 at
+  half size, 8 steps (`ltx25.SIGMAS`); `LTXVCropGuides`; x2 latent upsampler; stage 2 at full size, 3 steps entering at
+  sigma 0.909; `CFGGuider` at CFG 1; `euler_ancestral`; seed 42 by default; video only (no audio latent). The layout is
+  an IC-LoRA guide (`LTXVAddGuide` + `GetICLoRAParameters`) at frame 0 in **both** stages, like the Python recipe's
+  `--stage-2-ic-lora`. The **Look Still is not pasted into frame 0**: it is a guide at RoPE position **-1**, just
+  before the clip, in both stages. ComfyUI's core `LTXVAddGuide` reads a negative index as "counted back from the end",
+  so the app ships a one-difference node, `WillItRunLTXVReferenceGuide` (`data/comfy_nodes/WillItRun-LTX`, copied into
+  ComfyUI's `custom_nodes` by the setup and compared byte for byte, no Python package needed), that treats it the way
+  Lightricks' own `LTXAddVideoICLoRAGuide` does. Extra keyframes are plain `LTXVAddGuide` at their frame index and
+  strength, in both stages. `ImageFromBatch` takes exactly the first N layout frames, so output frame i is layout
+  frame i.
+- **Not offered, on purpose.** A negative prompt (it has no effect at CFG 1), Full HD finishing and slow motion (the
+  output follows the layout's own timing), Turbo. The output is silent: the audio latent is sampled because the model
+  is audio-video and then dropped.
+- **Validation.** Width and height divisible by 64; frames on the 8k+1 grid (`snap_frames`: a 72-frame layout gives
+  65); the layout must be 24 FPS, must have at least the requested frames, and the size must keep its shape within
+  2 % (anything else would stretch). `POST /api/videos/layout` measures the uploaded layout with ffprobe (decoded
+  frame count) and answers what the model will use; the generator refuses a layout it has not measured.
+- **Memory.** No fake VRAM switches: ComfyUI offloads by itself and the decoder is tiled. If a run fails for memory,
+  fewer frames or 1024 × 576 are the honest answer.
+- **Tests.** `tests/test_video_layout.py` (graph, validation, layout intake, the gated download, the bundled node),
+  `lib/layout.test.ts`.
+- **Measured on this PC (RTX 4080 SUPER 16 GB, 32 GB RAM), 2026-11-27**, a Blender layout of a garden walk, seed 42:
+  33 frames 896 x 512 in 38 s; 73 frames 1024 x 576 in 37 s; 97 frames **1920 x 1088** (the model card's size) in 204 s.
+  Peak VRAM 15.5 GB (the card is full: ComfyUI offloads), system RAM in use about 30 of 32 GB. Every clip had the exact
+  frame count at 24 FPS and no jump. Edge recall of the layout's contours in the output: 0.96 to 0.97, against 0.40 to
+  0.51 for an unrelated frame of the same shot.
+- **The Look Still decides the look, and must be aligned.** A photographic but unaligned Look Still (a free Qwen
+  edit that re-framed the camera and invented objects) is copied into the first frames and the clip morphs to the
+  layout around frame 40 (edge recall 0.73). A Look Still made by Qwen **img2img** (`qwen_image_upscale` template,
+  denoise 0.45) from the layout's own rendered frame kept the geometry (0.96) but the result stayed CGI-like when the
+  rendered frame was. The output is only as photographic as the Look Still: use a keyframe at the last frame (and at the
+  middle for long shots) so objects that enter later do not drift.
+- **The 3D layout can be crude.** The model card says a blocking animation of simple shapes works; building a detailed
+  scene (a million instanced leaves) cost hours and did not make the result more photographic.
+
 ## Workflow and validation
 
 `imagegen/video.py` validates the request and binds the profile's graph from
@@ -149,7 +202,9 @@ MP4 files and JSON recipes live in the app's videos data directory; AGENTFIT_HOM
 Recipes are atomically published. Jobs run in background threads and do not resume after an app
 restart; completed gallery files survive. The two-hour timeout and Cancel delete only this job
 from the engine queue, interrupting the engine only if that prompt is running. Restarting the
-shared engine affects image generation too, and the button only stops a process owned by the app.
+shared engine affects image generation too; `POST /api/images/engine/restart` restarts a process
+owned by the app and can also restart an idle local ComfyUI started elsewhere if its script matches the configured installation
+and the queue can be verified as empty.
 
 ## Official workflow references
 

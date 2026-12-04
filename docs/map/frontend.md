@@ -41,7 +41,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `pages/Settings.tsx` | 589 | SettingsPage | `/api/brain`, `/api/doctor`, `/api/lmstudio/server/start`, `/api/models/installed` |  |
 | `pages/Teams.tsx` | 697 | TeamsPage | `/api/downloads`, `/api/runs`, `/api/specializations`, `/api/teams`, `/api/teams/plan`, `/api/teams/{}` |  |
 | `pages/ThreeD.tsx` | 196 | ThreeDPage | `/api/3d/gallery`, `/api/3d/gallery/{}`, `/api/3d/gallery/{}/file`, `/api/3d/gallery/{}/restore`, `/api/3d/gallery/{}/save`, `/api/3d/gallery/{}/web` +5 |  |
-| `pages/Videos.tsx` | 294 | VideosPage | `/api/images/engine/start`, `/api/images/engine/stop`, `/api/images/free`, `/api/images/upload`, `/api/videos/collections`, `/api/videos/collections/{}/entries/{}` +7 |  |
+| `pages/Videos.tsx` | 293 | VideosPage | `/api/images/engine/restart`, `/api/images/engine/start`, `/api/images/free`, `/api/images/upload`, `/api/videos/collections`, `/api/videos/collections/{}/entries/{}` +7 |  |
 | `pages/Wizard.tsx` | 174 | Wizard | `/api/scan` | scan.step |
 | `pages/Workflows.tsx` | 1277 | WorkflowsPage | `/api/models/context-advice`, `/api/runs`, `/api/tools`, `/api/workflows`, `/api/workflows/validate`, `/api/workflows/{}` +1 |  |
 
@@ -61,6 +61,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `components/images/ModelManager.tsx` | 291 | sizeLabel, ModelManager | `/api/images/models/{}/plan` |  |
 | `components/images/PictureInfo.tsx` | 33 | PictureInfo |  |  |
 | `components/images/planText.ts` | 68 | warningText, suggestionText, hintText |  |  |
+| `components/LayoutToRenderPanel.tsx` | 152 | LayoutToRenderPanel | `/api/images/upload`, `/api/videos/generate`, `/api/videos/jobs/{}/cancel`, `/api/videos/layout` |  |
 | `components/LiveGraph.tsx` | 257 | LiveGraph |  |  |
 | `components/Markdown.tsx` | 70 | Markdown |  |  |
 | `components/ModelOptions.tsx` | 59 | ModelOptions, CloudModelsLink |  |  |
@@ -76,7 +77,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `components/VideoJobProgress.tsx` | 38 | VideoJob, VideoJobProgress |  |  |
 | `components/VideoPlayer.tsx` | 46 | VideoPlayer | `/api/videos/gallery` |  |
 | `components/VideoPrompts.tsx` | 95 | VideoPromptPair, SavedVideoPrompt, PromptText, VideoPromptTexts, SaveVideoPrompts, SavedVideoPrompts | `/api/videos/prompts`, `/api/videos/prompts/{}` |  |
-| `components/VideoUpscalePanel.tsx` | 94 | VideoUpscalePanel | `/api/videos/jobs/{}/cancel`, `/api/videos/upscale` |  |
+| `components/VideoUpscalePanel.tsx` | 95 | VideoUpscalePanel | `/api/videos/jobs/{}/cancel`, `/api/videos/upscale` |  |
 
 ## `lib/`
 
@@ -95,6 +96,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `lib/imageSampling.ts` | 23 | SamplingModel, samplingFor, samplingChanges |  |  |
 | `lib/imageSave.ts` | 46 | pictureFileName, savePicture | `/api/images/gallery/{}/file`, `/api/images/gallery/{}/save` |  |
 | `lib/imageView.ts` | 62 | View, Size, MIN_ZOOM, MAX_ZOOM, STEP, FIT, clampZoom +5 |  |  |
+| `lib/layout.ts` | 35 | LayoutInfo, layoutSizes, layoutFrameOptions, layoutTrimNote |  |  |
 | `lib/liveRun.ts` | 152 | START, END, NodeState, NodeLive, GraphLive, edgeKey, sourcesOf +2 |  |  |
 | `lib/masterPrompts.ts` | 111 | PromptGroup, PromptProof, PromptSummary, PromptDetail, GROUPS, filterPrompts, proofLabel +8 |  |  |
 | `lib/mirror.ts` | 112 | MirrorReport, matchLines, motionLines, pixelLines, gapLines, mirrorFailure |  |  |

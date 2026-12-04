@@ -1,4 +1,6 @@
 """Authenticated endpoints for the embedded video studio."""
+import base64
+import binascii
 import shutil
 from pathlib import Path
 from typing import Any
@@ -17,6 +19,14 @@ from agentfit.imagegen.video_upscale import UpscaleRequest, VideoUpscaler
 
 class VideoSaveBody(BaseModel):
     path: str = Field(min_length=1, max_length=32767)
+
+
+MAX_LAYOUT_BYTES = 300 * 1024 * 1024
+
+
+class LayoutBody(BaseModel):
+    filename: str = Field(default="layout.mp4", max_length=200)
+    data: str = Field(min_length=1, max_length=MAX_LAYOUT_BYTES * 4 // 3 + 200)
 
 
 def _save_mp4(source: Path, path: str) -> dict[str, Any]:
@@ -135,6 +145,21 @@ def install_routes(app: FastAPI, svc: AppServices, guard: list[Any]) -> None:
             raise HTTPException(404, tr("Saved video prompt not found.")) from exc
         except OSError as exc:
             raise HTTPException(400, tr("Could not delete video prompts: {error}", error=str(exc))) from exc
+
+    @app.post("/api/videos/layout", dependencies=guard)
+    def videos_layout(body: LayoutBody) -> dict[str, Any]:
+        """Hand a layout video to the engine and say its size, frame rate and the frames the model will use."""
+        raw = body.data.split(",", 1)[1] if body.data.startswith("data:") and "," in body.data else body.data
+        try:
+            data = base64.b64decode(raw, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(400, tr("The layout video could not be read.")) from exc
+        if not data or len(data) > MAX_LAYOUT_BYTES:
+            raise HTTPException(413, tr("Choose a layout video of at most 300 MB."))
+        try:
+            return studio.add_layout(data, body.filename)
+        except (ValueError, OSError) as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     @app.get("/api/videos/status", dependencies=guard)
     def videos_status() -> dict[str, Any]:

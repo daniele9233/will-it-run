@@ -2557,3 +2557,36 @@ AnyFlow denoises in four steps at 16 FPS. The Full HD export interpolates to 30 
 Q4_K_M or UD-IQ4_XS are starting points for 16 GB GPUs. Speed at 1M tokens needs a long-prompt benchmark. ||| Q4_K_M e UD-IQ4_XS sono punti di partenza per GPU da 16 GB. Per misurare la velocità a 1M di token serve un benchmark con un prompt lungo.
 Request the full 1,048,576-token context ||| Richiedi la finestra completa da 1.048.576 token
 LM Studio did not confirm the requested 1,048,576-token context. ||| LM Studio non ha confermato la finestra richiesta da 1.048.576 token.
+Choose a layout video of at most 300 MB. ||| Scegli un video di layout di al massimo 300 MB.
+Layout to Render ||| Layout to Render
+The layout video sets the camera, the movement and where every object sits; the Look Still sets palette, light and materials. Output frame i is layout frame i. ||| Il video di layout stabilisce la camera, il movimento e la posizione di ogni oggetto; il Look Still stabilisce palette, luce e materiali. Il frame i del risultato è il frame i del layout.
+Layout video (clay or blocking render, 24 FPS) ||| Video di layout (render clay o di blocking, 24 FPS)
+Replace the layout video ||| Sostituisci il video di layout
+Choose the layout video ||| Scegli il video di layout
+Layout video preview ||| Anteprima del video di layout
+Unknown frame rate ||| Frame rate sconosciuto
+Render the layout at 24 FPS: the model follows the layout's own timing. ||| Renderizza il layout a 24 FPS: il modello segue i tempi del layout.
+No size divisible by 64 keeps this layout's shape. Render the layout at 1920 × 1088 or 1024 × 576. ||| Nessuna dimensione divisibile per 64 mantiene le proporzioni di questo layout. Renderizza il layout a 1920 × 1088 o 1024 × 576.
+Look Still (the art-directed first frame) ||| Look Still (il primo frame con la direzione artistica)
+Replace the Look Still ||| Sostituisci il Look Still
+Choose the Look Still ||| Scegli il Look Still
+Look Still ||| Look Still
+Make it from the first frame of the same layout with any image model: same camera, same objects. Do not use the grey clay frame itself. ||| Crealo dal primo frame dello stesso layout con un qualunque modello di immagini: stessa camera, stessi oggetti. Non usare il frame grigio del clay.
+Extra keyframes (optional) ||| Keyframe aggiuntivi (facoltativi)
+At frame ||| Al frame
+Strength ||| Intensità
+Add a keyframe at a frame ||| Aggiungi un keyframe a un frame
+Extra keyframes go after the first frame, inside the clip, in increasing order. ||| I keyframe aggiuntivi vanno dopo il primo frame, dentro la clip, in ordine crescente.
+A mid and a last frame hold the look through longer shots. Render them from the same layout frame. ||| Un frame intermedio e uno finale mantengono l'aspetto nelle inquadrature più lunghe. Ricavali dallo stesso frame del layout.
+Describe the finished first frame ||| Descrivi il primo frame finito
+One or two sentences about what the shot looks like. The camera comes from the layout: do not describe a different movement. ||| Una o due frasi sull'aspetto dell'inquadratura. La camera viene dal layout: non descrivere un movimento diverso.
+Leave out words like clay, Blender or viewport: they describe the tool, not the shot. ||| Evita parole come clay, Blender o viewport: descrivono lo strumento, non l'inquadratura.
+Frames ||| Frame
+Stage 1 at half size (8 steps), x2 latent upscaler, stage 2 at full size (3 steps); CFG 1, euler ancestral. The layout guides both stages. Output: silent MP4 at 24 FPS. ||| Stage 1 a metà dimensione (8 step), upscaler latente x2, stage 2 a dimensione piena (3 step); CFG 1, euler ancestral. Il layout guida entrambi gli stage. Risultato: MP4 muto a 24 FPS.
+Adapter strength ||| Intensità dell'adapter
+Layout strength ||| Intensità del layout
+Memory: the engine offloads weights it cannot keep on the GPU by itself and decodes in tiles. Longer clips and bigger sizes need more memory; if the engine runs out, try fewer frames or 1024 × 576. ||| Memoria: il motore sposta da solo fuori dalla GPU i pesi che non riesce a tenervi e decodifica a tasselli. Clip più lunghe e dimensioni maggiori richiedono più memoria; se il motore la esaurisce, prova meno frame o 1024 × 576.
+Render the layout ||| Renderizza il layout
+The model uses frames on an 8k+1 grid: the last {count} layout frames are left out ({usable} of {frames}). ||| Il modello usa frame su una griglia 8k+1: gli ultimi {count} frame del layout vengono esclusi ({usable} su {frames}).
+LTX 2.5 — Layout to Render: video-to-video. A grey layout animation from Blender or another 3D tool sets the camera and the objects; a Look Still sets the look. It uses the LTX-2.5 files already installed plus the Layout to Render adapter. ||| LTX 2.5 — Layout to Render: da video a video. Un'animazione di layout grigia da Blender o da un altro programma 3D stabilisce camera e oggetti; un Look Still stabilisce l'aspetto. Usa i file LTX-2.5 già installati più l'adapter Layout to Render.
+Gated: accept its conditions on {page} with your Hugging Face account and sign in on this PC with hf auth login. ||| Protetto: accetta le condizioni su {page} con il tuo account Hugging Face e accedi su questo PC con hf auth login.

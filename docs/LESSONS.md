@@ -735,3 +735,12 @@ register the shared `D:\Models\video\{minimaxh3,ltx25,relayvsr}` folders in Comf
 (ComfyUI's `folder_paths.add_model_folder_path` deduplicates identical paths), and provide `POST /api/images/engine/restart`
 (`ComfyEngine.restart`) which restarts an idle local ComfyUI process after matching its script path to the configured installation. It includes a
 Windows venv launcher parent only when that path also matches, and refuses unreadable or busy queues and non-loopback hosts.
+
+## 2026-12-04 - Qwen4 loading requires tokenizer support as well as architecture support
+
+The locally installed llama.cpp build 11146 reads the downloaded Qwen4 split GGUF headers,
+then stops at `unknown pre-tokenizer type: 'qwen4'`. Treat this as a runtime compatibility
+failure. Keep the original GGUF metadata and use an engine supporting the checkpoint's
+tokenizer. Record generation speed as unmeasured when model loading fails. A small first
+shard can contain tokenizer metadata and zero tensors, with the tensors stored in the
+remaining shards. Check the split counts before treating that small file as a failed download.

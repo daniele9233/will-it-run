@@ -71,6 +71,45 @@ speed across several cold runs. Validate retrieval near the beginning, middle an
 the prompt and code/tool-call correctness against the higher precision baseline.
 A reserved 1M slot with little input is useful for capacity checks only.
 
+### Downloaded Q4_K checkpoint checked on 2026-12-04
+
+The owner's downloaded files were inspected in `D:\Models\ggml-org\Qwen4-35B-A3B-GGUF`.
+These are a split Q4_K checkpoint and a separate vision projector.
+
+| File | Bytes on disk | Header observation |
+| --- | ---: | --- |
+| `Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf` | 10,948,032 | `qwen4exp`, split 0 of 3, 0 tensors, tokenizer and model metadata |
+| `Qwen4-35B-A3B-Q4_K-00002-of-00003.gguf` | 27,989,660,224 | Split 1 of 3, 118 tensors |
+| `Qwen4-35B-A3B-Q4_K-00003-of-00003.gguf` | 4,897,230,240 | Split 2 of 3, 764 tensors |
+| `mmproj-Qwen4-35B-A3B-Q8_0.gguf` | 614,194,208 | `clip` vision architecture, 334 tensors |
+
+The three model shards declare 882 tensors in total, matching their combined tensor counts.
+The first shard declares 40 layers and a native context of 1,048,576 tokens. No embedded
+MTP-head declaration was found in the inspected metadata. Open the first model shard with
+a compatible runtime so it can resolve the other two shards. Keep the projector alongside
+the model for vision. This inspection checked headers and file lengths only. It did not
+compare whole-file checksums against a pinned publisher revision.
+
+The local executable `D:\LMStudio\llama-cpp\b11146-cuda12\llama-cli.exe` reports build
+11146, commit `7fe450e19`. A single-turn test was attempted with a 4,096-token context,
+a 256-token output limit, automatic GPU fitting, Flash Attention, Q8_0 K/V cache and
+reasoning disabled. The prompt was:
+
+> Scrivi in italiano una guida pratica di almeno 400 parole per diagnosticare un servizio
+> Linux che non si avvia con systemd. Includi comandi e spiegazioni. Non usare strumenti esterni.
+
+Model loading failed with `error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'`.
+Generation did not start. Generation speed, time to first token and allocated context remain
+unmeasured. This attempted short-context test establishes no performance result at 1M.
+
+The configured models folder was detected as `D:\Models`. Both the user CLI and the CLI
+bundled with Bionic failed to connect to their local service. Starting Bionic in service mode
+and starting the daemon did not establish a CLI connection. The session also could not resolve
+`api.github.com`, preventing a direct download of an updated llama.cpp executable. About
+14,357 MiB of GPU memory was occupied and only 4.05 GiB of system RAM was available at the
+initial check. Retry after a Qwen4-tokenizer-compatible CUDA engine is accessible and memory
+is available. Verify actual engine load settings before choosing a larger context.
+
 ## AnyFlow 2.0
 
 AnyFlow 2.0 distills a teacher's diffusion trajectories using distributional trajectory regression.

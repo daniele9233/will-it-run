@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - backend/src/agentfit/branding.py
+      - .github/workflows/release.yml
   release:
     types: [published]
   workflow_dispatch:
@@ -45,12 +46,12 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -eq 'push') {
             $notes = "docs/RELEASE_NOTES_$version.md"
             if (-not (Test-Path -LiteralPath $notes)) { throw "Missing $notes" }
-            git ls-remote --exit-code origin "refs/tags/$tag" | Out-Null
-            if ($LASTEXITCODE -eq 0) {
+            $existing = git ls-remote origin "refs/tags/$tag"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not verify the remote tag' }
+            if ($existing) {
               Add-Content $env:GITHUB_OUTPUT 'build=false'
               exit 0
             }
-            if ($LASTEXITCODE -ne 2) { throw 'Could not verify the remote tag' }
             Add-Content $env:GITHUB_ENV "RELEASE_TAG=$tag"
           } elseif ($env:RELEASE_TAG -ne $tag) {
             throw 'The tag and application version differ'

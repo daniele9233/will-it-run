@@ -5,12 +5,12 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from pydantic import ValidationError
-from test_video import FakeVideoClient, ready_status
 
 from agentfit.events import EventBus
 from agentfit.imagegen import ltx25, ltx25_layout, video_setup
 from agentfit.imagegen import video_catalog as catalog
 from agentfit.imagegen.video import VideoRequest, VideoStudio, workflow
+from test_video import FakeVideoClient, ready_status
 
 KEY = ltx25_layout.KEY
 

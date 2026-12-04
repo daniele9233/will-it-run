@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from agentfit.imagegen import ltx25, minimax_h3, video_setup
+from agentfit.imagegen import eros_max, ltx25, minimax_h3, pi_h3, video_setup
 from agentfit.imagegen.video import VideoRequest, workflow
 from agentfit.imagegen.video_catalog import profile
 from agentfit.imagegen.video_progress import VideoProgress
@@ -122,6 +122,8 @@ def test_no_gpu_probe_in_the_core_and_an_unavailable_environment_is_not_ready(se
 
 @pytest.mark.parametrize(("module", "roles", "total"), [
     (minimax_h3, {"high", "encoder", "vae", "audio_vae", "turbo"}, 44426778471),
+    (pi_h3, {"high", "encoder", "vae", "audio_vae", "adapter_4step", "adapter_2step"}, 46854937951),
+    (eros_max, {"high", "encoder", "vae", "audio_vae"}, 44393404303),
     (ltx25, {"high", "encoder", "vae", "audio_vae", "upscaler"}, 39709874648),
 ])
 def test_keyframe_manifests_have_every_role_and_immutable_verified_sources(module, roles, total):
@@ -131,3 +133,22 @@ def test_keyframe_manifests_have_every_role_and_immutable_verified_sources(modul
     assert sum(a["size"] for a in assets) == total
     assert all(len(a["sha256"]) == 64 and len(a["revision"]) == 40 and a["revision"] in a["url"] for a in assets)
     assert "ref2va" not in json.dumps(assets) and "MSR" not in json.dumps(assets)
+
+
+def test_pi_h3_progress_tracks_dwd_decode_and_custom_node_source_readiness(tmp_path):
+    r = VideoRequest(model_key=pi_h3.KEY, images=["a.png"], prompt="move")
+    graph = workflow(r, {role: name for role, name, _ in profile(pi_h3.KEY).requirements()}, "test")
+    progress = VideoProgress(graph)
+    progress.prompt_id = "ours"
+    assert progress.event({"type": "progress", "data": {"prompt_id": "ours", "node": "11", "value": 2, "max": 4}})["percent"] == 45
+    assert progress.event({"type": "executing", "data": {"prompt_id": "ours", "node": "13"}})["stage"] == "decoding"
+
+    comfy_root = tmp_path / "ComfyUI"
+    engine = SimpleNamespace(install=lambda: SimpleNamespace(root=comfy_root, python=None))
+    pi_setup = KeyframeModelSetup(engine, tmp_path / "video" / "minimaxh3", [], recommended_vram_gb=24,
+                                  custom_node=(pi_h3.CUSTOM_NODE_NAME, pi_h3.CUSTOM_NODE_REPO, pi_h3.CUSTOM_NODE_REV))
+    assert not pi_setup.status()["source_ready"]
+    node_init = comfy_root / "custom_nodes" / pi_h3.CUSTOM_NODE_NAME / "__init__.py"
+    node_init.parent.mkdir(parents=True)
+    node_init.write_text("# ok", encoding="utf-8")
+    assert pi_setup.status()["source_ready"]

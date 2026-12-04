@@ -306,11 +306,13 @@ function DetailPanel({ repo, initial, onClose }: { repo: string; initial: ModelC
   const [tab, setTab] = useState<DetailTab>("overview");
   const [installing, setInstalling] = useState<ModelFile | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [useFullContext, setUseFullContext] = useState(false);
   const details = useLoad(() => api.get<ModelDetails>(`/api/models/details${query({ repo })}`), [repo]);
 
   useEffect(() => {
     setTab("overview");
     setInstalling(null);
+    setUseFullContext(false);
   }, [repo]);
 
   const card = details.data?.card ?? initial;
@@ -323,6 +325,8 @@ function DetailPanel({ repo, initial, onClose }: { repo: string; initial: ModelC
     );
   }
   const fit = card.fit;
+  const qwen4 = entry.name.toLowerCase() === "qwen4-35b-a3b";
+  const fullContext = 1_048_576;
   const installedKey = details.data?.installed[0]?.model_key ?? card.installed_key;
   const loadedInstance = live?.loaded.find((l) => l.model_key === installedKey);
   // Several builds can share a quantization label, so match the exact recommended file first.
@@ -378,7 +382,15 @@ function DetailPanel({ repo, initial, onClose }: { repo: string; initial: ModelC
                 {t("Unload")}
               </Button>
             ) : (
-              <Button variant="primary" loading={busy === "load"} onClick={() => act("load", () => api.post("/api/models/load", { model_key: installedKey, context_length: fit.context_length }), t("Model loaded in LM Studio"))}>
+              <Button variant="primary" loading={busy === "load"} onClick={() => act("load", async () => {
+                const result = await api.post<{ load_config?: { context_length?: number } }>("/api/models/load", {
+                  model_key: installedKey, context_length: useFullContext ? fullContext : fit.context_length,
+                });
+                if (useFullContext && result.load_config?.context_length !== fullContext) {
+                  void useApp.getState().loadLive();
+                  throw new Error(t("LM Studio did not confirm the requested 1,048,576-token context."));
+                }
+              }, t("Model loaded in LM Studio"))}>
                 {t("Load in LM Studio")}
               </Button>
             )}
@@ -395,6 +407,14 @@ function DetailPanel({ repo, initial, onClose }: { repo: string; initial: ModelC
           </Button>
         )}
       </div>
+      {qwen4 && <div className="mt-3 grid gap-2 px-5 text-xs text-ink-2">
+        <p>{t("Q4_K_M or UD-IQ4_XS are starting points for 16 GB GPUs. Speed at 1M tokens needs a long-prompt benchmark.")}</p>
+        {installedKey && !loadedInstance && <label className="flex items-center gap-2">
+          <input type="checkbox" checked={useFullContext} disabled={busy !== null}
+            onChange={(event) => setUseFullContext(event.target.checked)} />
+          {t("Request the full 1,048,576-token context")}
+        </label>}
+      </div>}
 
       {installing && (
         <div className="mt-3 px-5">

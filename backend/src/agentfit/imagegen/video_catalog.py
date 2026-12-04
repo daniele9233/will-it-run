@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from agentfit.i18n import tr
-from agentfit.imagegen import ltx25, minimax_h3
+from agentfit.imagegen import anyflow, eros_max, ltx25, minimax_h3, pi_h3
 
 DEFAULT = minimax_h3.KEY
 
@@ -34,7 +34,9 @@ class VideoProfile:
         return count + (self.frame_offset - count) % self.frame_stride
 
     def requirements(self) -> list[tuple[str, str, str]]:
-        module = minimax_h3 if self.family == "minimax-h3" else ltx25
+        if self.key == anyflow.KEY:
+            return []
+        module = {"minimax-h3": minimax_h3, "pi-h3": pi_h3, "eros-max": eros_max, "ltx25": ltx25}[self.family]
         return [(a["role"], a["filename"], a["folder"]) for a in module.assets()]
 
 
@@ -43,12 +45,23 @@ PROFILES = (
                  steps=minimax_h3.STEPS, turbo_steps=minimax_h3.TURBO_STEPS, size_multiple=32,
                  width=1344, height=768, frame_stride=17, frame_offset=5, max_images=minimax_h3.MAX_IMAGES,
                  supports_text_to_video=True),
+    VideoProfile(pi_h3.KEY, "pi-H3 DWD · MiniMax H3 · INT8", "pi-h3", fps=pi_h3.FPS,
+                 steps=pi_h3.STEPS, turbo_steps=pi_h3.TURBO_STEPS, size_multiple=32,
+                 width=1344, height=768, frame_stride=17, frame_offset=5, max_images=pi_h3.MAX_IMAGES,
+                 supports_text_to_video=True),
+    VideoProfile(eros_max.KEY, "10Eros-Max v1.0 · MiniMax H3 · INT8", "eros-max", fps=eros_max.FPS,
+                 steps=eros_max.STEPS, size_multiple=32, width=960, height=544, frame_stride=17,
+                 frame_offset=5, max_images=eros_max.MAX_IMAGES, supports_text_to_video=True),
     VideoProfile(ltx25.KEY, "LTX-2.5 · two-stage · INT8", "ltx25", fps=ltx25.FPS, steps=8,
                  size_multiple=64, width=1280, height=704, frame_stride=8, frame_offset=1,
                  max_images=ltx25.MAX_IMAGES, supports_text_to_video=True),
+    VideoProfile(anyflow.KEY, "AnyFlow 2.0 · Wan2.1 14B · BF16", "anyflow2", fps=anyflow.FPS,
+                 steps=anyflow.STEPS, size_multiple=16, width=anyflow.WIDTH, height=anyflow.HEIGHT,
+                 frame_stride=4, frame_offset=1, max_images=0, input_mode="text-to-video",
+                 supports_text_to_video=True, recommended_vram_gb=16),
 )
-# Folder of each family under D:\Models\video.
-FOLDERS = {"minimax-h3": "minimaxh3", "ltx25": "ltx25"}
+# Folder of each family under D:\Models\video. pi-H3 and 10Eros-Max share the MiniMax H3 folder (encoder and VAEs).
+FOLDERS = {"minimax-h3": "minimaxh3", "pi-h3": "minimaxh3", "eros-max": "minimaxh3", "ltx25": "ltx25"}
 
 
 def profile(key: str) -> VideoProfile:
@@ -60,4 +73,11 @@ def profile(key: str) -> VideoProfile:
 
 def assets() -> list[dict]:
     """Pinned URLs, byte lengths and SHA-256, verified against the publishers' Hub trees."""
-    return minimax_h3.assets() + ltx25.assets()
+    seen: set[tuple[str, str]] = set()
+    result: list[dict] = []
+    for item in minimax_h3.assets() + pi_h3.assets() + eros_max.assets() + ltx25.assets():
+        key = (item["folder"], item["filename"])
+        if key not in seen:
+            seen.add(key)
+            result.append(item)
+    return result

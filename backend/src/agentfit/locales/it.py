@@ -533,4 +533,13 @@ MESSAGES.update({
     "The upscaled video failed its resolution, frame rate, frame count or audio checks.": "Il video ingrandito non ha superato i controlli di risoluzione, frequenza, fotogrammi o audio.",
     "The source video changed during upscaling. The result was not published.": "Il video originale è cambiato durante l'ingrandimento. Il risultato non è stato pubblicato.",
     "Upscaled video not found.": "Video ingrandito non trovato.",
+    "Could not install {name}: {error}": "Impossibile installare {name}: {error}",
+    "Could not pin {name}: {error}": "Impossibile fissare la versione di {name}: {error}",
+    "AnyFlow setup requires local Git and uv.": "Per configurare AnyFlow servono Git e uv in locale.",
+    "Preparing the isolated AnyFlow runtime.": "Preparazione del runtime isolato di AnyFlow.",
+    "AnyFlow did not produce a video. See {path}.": "AnyFlow non ha prodotto un video. Consulta {path}.",
+    "This video model takes text prompts only.": "Questo modello video accetta solo descrizioni testuali.",
+    "AnyFlow uses 81 frames at 832 x 480 or 480 x 832.": "AnyFlow usa 81 fotogrammi a 832 x 480 o 480 x 832.",
+    "AnyFlow runs in its own local runtime.": "AnyFlow usa un runtime locale dedicato.",
+    "Complete AnyFlow setup before generating.": "Completa la configurazione di AnyFlow prima di generare.",
 })

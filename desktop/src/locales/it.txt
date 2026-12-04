@@ -2498,6 +2498,8 @@ Keyframe times must increase and land on different frames. ||| I tempi dei keyfr
 You can add up to {count} keyframe pictures. ||| Puoi aggiungere fino a {count} immagini keyframe.
 Generate local video and audio from one or more keyframe pictures: first frame, first and last frame, or one continuous shot through several pictures. ||| Genera in locale video e audio da una o più immagini keyframe: primo fotogramma, primo e ultimo fotogramma, oppure un piano sequenza attraverso più immagini.
 MiniMax H3 FL2VA: the highest quality. The first and last pictures are its trained first/last-frame task; pictures in between are pinned to their frames. 20 steps, or an 8-step Turbo draft. ||| MiniMax H3 FL2VA: la qualità più alta. La prima e l'ultima immagine usano il suo compito addestrato primo/ultimo fotogramma; le immagini intermedie vengono fissate al loro fotogramma. 20 passi, oppure una bozza Turbo a 8 passi.
+pi-H3 DWD: few-step distillation of MiniMax H3 FL2VA that skips the video VAE decoder. Shares the MiniMax H3 base weights and keeps synchronized audio. 4 steps, or a 2-step Turbo draft. ||| pi-H3 DWD: distillazione a pochi passi di MiniMax H3 FL2VA che salta il decoder VAE video. Condivide i pesi base di MiniMax H3 e mantiene l'audio sincronizzato. 4 passi, oppure una bozza Turbo a 2 passi.
+10Eros-Max: a community finetune of MiniMax H3 with the 8-step Turbo already built in, so there is no Turbo switch. It shares the MiniMax H3 encoder and VAEs, keeps synchronized audio and uses dense attention. The first and last pictures are the trained first/last-frame task; pictures in between are pinned to their frames. Unofficial and not from MiniMax: check the H3 licence before sharing results. ||| 10Eros-Max: un finetune della comunità di MiniMax H3 con il Turbo a 8 passi già incorporato, quindi senza interruttore Turbo. Condivide encoder e VAE di MiniMax H3, mantiene l'audio sincronizzato e usa l'attenzione densa. La prima e l'ultima immagine usano il compito addestrato primo/ultimo fotogramma; le immagini intermedie vengono fissate al loro fotogramma. Non è ufficiale né di MiniMax: controlla la licenza di H3 prima di condividere i risultati.
 LTX-2.5: fast drafts and iterations. Half-resolution pass, x2 latent upscaler and a refinement pass, with every picture pinned to its frame. ||| LTX-2.5: bozze e iterazioni rapide. Passaggio a metà risoluzione, upscaler latente x2 e passaggio di rifinitura, con ogni immagine fissata al suo fotogramma.
 Keyframes ||| Keyframe
 Generation mode ||| Modalità di generazione
@@ -2548,3 +2550,10 @@ Video of the collection ||| Video della raccolta
 About this collection ||| Informazioni sulla raccolta
 Saved prompts to show ||| Prompt salvati da mostrare
 Video to show ||| Video da mostrare
+
+AnyFlow uses its own local runtime and BF16 weights with CPU offload. Performance on 16 GB is experimental. ||| AnyFlow usa un runtime locale dedicato e pesi BF16 con offload su CPU. Le prestazioni su 16 GB sono sperimentali.
+Describe the subject, light, action and camera movement. Wan2.1 produces silent video. ||| Descrivi il soggetto, la luce, l'azione e il movimento della camera. Wan2.1 genera video senza audio.
+AnyFlow denoises in four steps at 16 FPS. The Full HD export interpolates to 30 FPS. ||| AnyFlow genera a 16 FPS con quattro passaggi di denoising. L'esportazione Full HD interpola a 30 FPS.
+Q4_K_M or UD-IQ4_XS are starting points for 16 GB GPUs. Speed at 1M tokens needs a long-prompt benchmark. ||| Q4_K_M e UD-IQ4_XS sono punti di partenza per GPU da 16 GB. Per misurare la velocità a 1M di token serve un benchmark con un prompt lungo.
+Request the full 1,048,576-token context ||| Richiedi la finestra completa da 1.048.576 token
+LM Studio did not confirm the requested 1,048,576-token context. ||| LM Studio non ha confermato la finestra richiesta da 1.048.576 token.

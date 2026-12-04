@@ -1,5 +1,15 @@
 # Decisions
 
+## 2026-11-22 - pi-H3 DWD added alongside MiniMax H3 FL2VA for direct comparison
+
+Added `pi-h3-dwd` (`imagegen/pi_h3.py`, `data/pi_h3_assets.json`) as a separate video profile
+sharing `D:\Models\video\minimaxh3` with MiniMax H3 FL2VA so the owner can compare 20-step /
+8-step Turbo MiniMax H3 directly against Lakonik's 4-step / 2-step DWD adapters without
+duplicating the 42.5 GB base weights. `pi-H3` requires pinned `Lakonik/ComfyUI-piFlow` and
+ComfyUI `>= 0.45.0`; it omits ComfyUI's built-in INT8 `BlockSparseAttention` because Lakonik
+documents visible quality degradation from INT8 Sol-Attn and recommends bypassing sparse
+attention when Spark-Attn/Triton is not installed.
+
 ## 2026-11-22 - Text-to-Video shares the existing video profiles
 
 The video request selects the input mode explicitly, defaulting to keyframes for existing
@@ -755,3 +765,104 @@ digest `090e5b15de1f91630bb3840501154e1a389201469587e21d551b609a3e677376`. It wa
 applied on the owner's PC through the ignored local updater (now pointing at 0.4.5):
 desktop ProductVersion and the frozen core report 0.4.5, and the installed HTTP health
 endpoint returns `ok: true`, version `0.4.5`.
+
+## 2026-11-26 - 10Eros-Max v1.0 is a fourth video profile
+
+The owner asked what separates the installed video models from `TenStrip/10Eros-Max`,
+the official and Unsloth MiniMax H3 repositories and `Lakonik/pi-H3`, then asked for
+10Eros-Max to be added. The other three were already covered: the Comfy-Org pruned
+INT8 FL2VA is the same model as Unsloth's pruned FL2VA at Q8 size, and pi-H3 was
+already a profile. 10Eros-Max is a community finetune of H3 (author's own description:
+grafts from LTX 2.3, Wan 2.2 and Krea 2, Sulphur3 data) under the same H3 licence plus
+the donors' licences, so the Videos page says it is unofficial.
+
+Choices. Only `10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors` is offered: the
+repository is full of betas the author calls corrupted or to be avoided, and v1.0 is
+the one he points to for first/last-frame and multi-image input. It is pinned to repo
+revision `875036a9…` with the size and SHA-256 from the Hub tree API. Its header uses
+the same native format as the Comfy-Org file (`int8_tensorwise`, ConvRot, group 256;
+edge blocks kept in BF16) and ComfyUI 0.46.2 detects H3 checkpoints by `adaln_t_table`,
+which it has; it carries two extra tensors (`adaln_basis`, `adaln_mean`) that the
+Comfy-Org file lacks, so loading is plausible but is not proven until a real run.
+The Turbo is fused in, so there is no Turbo LoRA (and the v1.2 LoRA does not fit pruned
+H3 anyway, see LESSONS) and no Turbo switch. The recipe is the author's starting point
+for 8stepTurbo files: shift 12/3, 8 Euler/simple steps, CFG 1. The author's best setup
+adds Fast v2 VSA sparsity and a two-pass upscale; neither is native, so the profile runs
+dense, single pass, at 960 × 544. Text-to-Video was kept off until it was tried because the
+card describes the file as mainly for image-conditioned input; the real run below turned it on.
+
+The conditioning nodes shared by MiniMax H3 and 10Eros-Max moved into
+`minimax_h3.add_conditioning` with the same node IDs; pi-H3 keeps its own copy.
+
+Verified on 2026-11-26: the file was downloaded by the app's own downloader and verified (size and SHA-256), the
+app reported the profile ready (every node class exists in ComfyUI 0.46.2, the two extra `adaln` tensors are
+accepted), and real runs through the API worked: keyframes 72 s against 65 s for the stock Turbo on the same
+pictures, and Text-to-Video 64 s with 73 distinct frames and audio (numbers and the comparison in VIDEO_STUDIO.md).
+Euler/simple stays the sampler; the card's LCM/simple was not compared. Dense attention and a single pass at 960 ×
+544 were used, as designed. One scene and one seed are not a ranking of the two models.
+
+## 2026-11-26 - Inkling-2-Mini was tried and taken out again; what the run showed
+
+The owner asked for Inkling, which is not a video model: it is an LLM family (Thinking Machines, Apache 2.0). Only
+Inkling-2-Mini (26.4B total, 3.4B active, 128 experts with 8 per token, a looped 24-layer decoder, text and image in)
+fits this PC; Small is 594B and the first Inkling 952B. LM Studio's llama.cpp 2.83.0 already contained `inkling2`,
+`inkling2_loop` and the vision tower. Unsloth's UD-Q4_K_XL (17.6 GB plus the 0.6 GB projector) was downloaded and
+verified (98.0% same-top-token against its UD-Q8_K_XL reference by Unsloth's table), and run through the app's
+runtime. The owner then stopped the download of a second file (the UD-Q3_K_XL) and asked for everything downloaded
+for Inkling and the code written for it to be removed; they will download it themselves. Nothing of Inkling is left
+in `D:\Models` or in the code.
+
+What the run showed, kept here because the next person to add a mixture-of-experts will meet the same thing:
+
+- The app estimates a Hub model as mixture-of-experts only when its name says "-A3B" or its GGUF architecture
+  contains "moe". `inkling2_loop` and "Inkling-2-Mini" say neither, so it was estimated as a dense 26B: 9 tok/s for
+  the Q4_K_XL, 3 for the Q8_K_XL. The card says 8 of 128 experts and 5.4B parameters executed per token (the 12
+  middle layers run three times), and the Hub does not carry that.
+- Giving it those facts alone predicted 42 tok/s for the Q4_K_XL, and the real run did not agree. LM Studio loaded it in
+  21 s and gave 7.2 tok/s with its own offload choice (9.7 GB on the card), 6.7 with `--gpu 0.75` and 10.5 with
+  `--gpu max` (15.4 GB on the card, system RAM down to 0.7 GB available), with parallel 1 or 4 making no difference.
+  The estimate assumed that only the routed experts of the part that does not fit in VRAM are read; the measurement
+  says the whole spilled part is read for each token (spilled GB over DDR bandwidth gives 8 tok/s, inside the range).
+  A model that fits the card does follow the active-expert roofline.
+- Also measured: prompt processing about 210 tok/s (3,628 tokens in 17 s), time to first token 1.2-2.8 s, an image
+  described correctly in Italian, a tool call returned in the OpenAI format. The model reasons before it answers, so
+  a 300-token budget can end inside the reasoning with an empty answer, and LM Studio reports `tool_use: false` and
+  `reasoning: false` for it although both work.
+
+Not verified: the speed correction rests on one model and three measurements on one machine; the Q3_K_XL (13.6 GB),
+which should sit almost entirely on the card, was never run, and neither were the Q8 or any other mixture-of-experts.
+The code was reverted exactly to its state before: `catalog/declared.py` and the change to `fit/speed.py` no longer
+exist, so Inkling is estimated as dense again until someone redoes them with the facts above.
+
+## 2026-11-26 - Publish pi-H3 and 10Eros-Max as 0.4.7
+
+The owner asked for everything to be committed and pushed, the documentation updated, a new version tagged and the
+installer put on this PC, without further questions. The first plan was 0.4.6 and it was wrong: GitHub already
+held the tag and release v0.4.6 (2026-11-22, commit `53329a7`, Text-to-Video), which the local clone had not
+fetched. The work was replayed on top of that commit, the duplicate Text-to-Video changes dropped out as already
+upstream, and the next version is 0.4.7: its manifests and `RELEASE_NOTES_0.4.7.md`; `RELEASE_NOTES_0.4.6.md` is
+back to what was published. Only source, data, tests and documents are committed. Left out on purpose, because the
+repository is public and `AGENTS.md` forbids committing generated pictures: `3dheropages/`, `hero-scroll-16/`,
+`REF/`, `stile-2D-Pixar/`, `reference-video-test/`, `test.mp4`, a loose PNG in the root, `.codex/` and the pytest
+leftovers under `backend/SotwareKikko.shotst3af32ep/`. They stay untracked on the owner's disk.
+
+Verification completed on 2026-11-26, locally: the release commit `583615c` and the annotated tag `v0.4.7` exist in
+the owner's clone and were **not** sent to GitHub, because a hook of the owner's Sixth Sense plugin refuses every
+push command and the instruction to push was not allowed to override it; sending the commits and the tag, and
+publishing the GitHub release, are left for the owner to run. The complete checks (`scripts/check.py --all`: ruff,
+import contracts, the whole test suite, tsc, eslint, vitest, Italian catalog) passed on that tree. The installer was
+built on this PC from that commit with `scripts\build.ps1 -SkipTests` in 3 minutes (`dist\WillItRun-Setup-x64.exe`,
+43,510,896 bytes, SHA-256 `dace1f42b6f22dde5812b48a759d57afd8b524a273bdda66624dadf408b4fae8`; the GitHub build will
+give a different file and checksum). It was installed over 0.4.5 with `/S` after copying the old core to
+`willitrun-core.backup-before-0.4.7`: the uninstall entry, `WillItRun.exe` and the frozen core report 0.4.7, the
+installed core's health endpoint returns `ok: true` and version 0.4.7, and the same installed core, started aside
+with a test token and a scratch data folder, lists four video models (MiniMax H3 FL2VA, pi-H3 DWD, 10Eros-Max,
+LTX-2.5) with verified weights and Text-to-Video on every one. The window of the app itself was not looked at.
+
+## 2026-12-04 - Qwen4 long-context measurements and AnyFlow's dedicated scheduler
+
+Qwen4 enters Models through the supported GGUF publishers, with explicit long-context loading and a benchmark
+that fills the runtime slot. The 1M ceiling is model metadata. Speed at 1M requires a measured workload.
+AnyFlow imports the pinned upstream diffusion implementation in a private runtime. The Wan2.1 T2V adapter
+gets its own Videos profile, the official settings, and the same finishing and gallery as ComfyUI videos.
+See [Qwen4 and AnyFlow 2.0](QWEN4_ANYFLOW.md) for the comparison and remaining hardware verification.

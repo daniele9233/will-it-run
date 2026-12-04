@@ -93,9 +93,14 @@ def entry_from_seed(raw: dict[str, Any]) -> ModelEntry:
 
 @lru_cache(maxsize=1)
 def load_seed() -> tuple[ModelEntry, ...]:
+    data = resources.files("agentfit.catalog.data")
     try:
-        blob = resources.files("agentfit.catalog.data").joinpath("seed_catalog.json.gz").read_bytes()
+        blob = data.joinpath("seed_catalog.json.gz").read_bytes()
     except FileNotFoundError:
-        return ()
-    raw = json.loads(gzip.decompress(blob).decode("utf-8"))
+        raw = []
+    else:
+        raw = json.loads(gzip.decompress(blob).decode("utf-8"))
+    curated = json.loads(data.joinpath("curated.json").read_text(encoding="utf-8"))
+    repos = {row["gguf_repos"][0].lower() for row in curated}
+    raw = [row for row in raw if row["gguf_repos"][0].lower() not in repos] + curated
     return tuple(entry_from_seed(r) for r in raw)

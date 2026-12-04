@@ -22,7 +22,7 @@ Cancellation and errors keep their final state and elapsed time visible.
 
 ## Text-to-Video
 
-Select **MiniMax H3 FL2VA** or **LTX-2.5** in **Videos**, then choose **Text-to-Video**
+Select **MiniMax H3 FL2VA**, **pi-H3**, **10Eros-Max** or **LTX-2.5** in **Videos**, then choose **Text-to-Video**
 under **Generation mode**. Describe the scene, motion and any sound in the prompt.
 
 **MiniMax H3** uses the native [ComfyUI Text-to-Video workflow](https://docs.comfy.org/tutorials/video/minimax/minimax-h3-native)
@@ -46,6 +46,18 @@ On 2026-11-22, a prompt-only API run on the RTX 4080 SUPER and ComfyUI 0.44 gene
 five seconds at 1024 × 576. The Full HD export contained 150 distinct frames at 30 fps
 and a generated audio track. Generation and export took 122 seconds in that run.
 
+On 2026-11-26, 10Eros-Max v1.0 (INT8_HQ, downloaded and SHA-256 verified through the app's own downloader) ran
+through the app's HTTP API on the same RTX 4080 SUPER and ComfyUI 0.46.2: 73 frames (3.04 s) at 960 × 544, 8
+Euler/simple steps, shift 12/3, seed 424242. Two KreaNoct keyframes of a lighthouse (first and last picture) took
+72 s including the model load against 65 s for the stock MiniMax H3 FL2VA with its Turbo LoRA (8 steps) on the same
+pictures, seed and size. Both published an H.264 960 × 544 MP4 with 73 frames and an AAC track of the same length,
+and 65 of 73 frames were distinct on both (the last frames hold). In the frame strips 10Eros-Max flew steadily from
+the wide view over the rocks to the red door at the base; the stock Turbo went blurred against the hut at the
+middle and then stayed still on the door. The mean audio level was -17.4 dB against -22.2 dB. That is one scene and
+one seed, not a ranking. A prompt-only run (Text-to-Video, 73 frames, seed 777) took 64 s, gave 73 distinct frames
+of a coherent dawn lighthouse with the camera gliding and a generated audio track (mean -31 dB, quiet), so the
+profile accepts Text-to-Video.
+
 ## Local keyframe profiles (since 2026-11-17)
 
 Both profiles take the same input: an ordered list of **keyframe pictures**, each
@@ -58,10 +70,12 @@ generation, without cuts or stitched clips. Times default to an even spread from
 | Profile | Files (D:\Models\video\…) | Conditioning | Recipe |
 |---|---|---|---|
 | MiniMax H3 FL2VA · keyframes · INT8 | `minimaxh3`: FL2VA pruned INT8 (20.97 GB), Qwen3-VL 32B NVFP4-AWQ encoder, video VAE fp16, audio VAE, FL2V Turbo 8-step v1.1 LoRA | First and last picture on `MiniMaxH3ImageToVideo` (the model's trained first/last-frame task); every picture in between on a chained `MiniMaxH3AddGuide` at its frame | 20 `res_multistep`/simple steps, BasicGuider (CFG 1), 24 fps, 17n+5 frames, 1344 × 768 native; optional Turbo: the 8-step LoRA and 8 steps |
+| pi-H3 DWD · MiniMax H3 · INT8 | Shares `minimaxh3` base weights (FL2VA INT8, Qwen3-VL 32B encoder, VAEs) plus Lakonik `pi_h3_4step_dwd_adapter_int8_convrot` and `pi_h3_2step_dwd_adapter_int8_convrot` (2.04 GB each) in `minimaxh3/loras/` | Same `MiniMaxH3ImageToVideo` and chained `MiniMaxH3AddGuide` (or empty AV latents in Text-to-Video), patched with `Load LakonLab Adapter` and `MiniMaxH3SigmaShift` (12 / 3) | 4 `euler` steps via `pi-Flow Scheduler` (`max_raw_t` 0.96, `final_step_size_scale` 0.6), or 2-step Turbo (`max_raw_t` 0.93), BasicGuider (CFG 1), 24 fps, 17n+5 frames, 1344 × 768 native; `DWD Decode` skips the video VAE decoder while `VAEDecodeAudio` keeps synchronized audio. Requires `ComfyUI-piFlow` and ComfyUI `>= 0.45.0` |
+| 10Eros-Max v1.0 · MiniMax H3 · INT8 | Shares the `minimaxh3` encoder and VAEs (no FL2VA transformer, no Turbo LoRA) plus TenStrip `10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ` (22.89 GB, native INT8 ConvRot, 8-step Turbo fused in) in `minimaxh3/diffusion_models/` | Same `MiniMaxH3ImageToVideo` and chained `MiniMaxH3AddGuide` as MiniMax H3 FL2VA, patched with `MiniMaxH3SigmaShift` (12 / 3) | 8 `euler`/simple steps, BasicGuider (CFG 1), dense attention, 24 fps, 17n+5 frames, 960 × 544 default (the author's 0.4-0.6 MP first pass); no Turbo switch |
 | LTX-2.5 · keyframes · two-stage · INT8 | `ltx25`: distilled 22B INT8 transformer, Gemma 4 12B projection encoder, video and audio VAEs, x2 latent spatial upscaler | `LTXVAddGuide` per picture (strength 1.0 first, 0.6 inside, 0.9 last), in both stages; `LTXVCropGuides` before upsampling and before decoding | Half resolution with the published 8-step sigmas, `LTXVLatentUpsampler` x2, 3-step refinement (0.85, 0.725, 0.4219, 0), CFG 1, 24 fps, 8n+1 frames, 1280 × 704 |
 
-Both are native ComfyUI 0.44 nodes: no custom node is installed, pinned or updated.
-Both keep their generated audio in the MP4.
+MiniMax H3 FL2VA and LTX-2.5 use native ComfyUI nodes only; `pi-H3 DWD` pins `Lakonik/ComfyUI-piFlow` in `custom_nodes/ComfyUI-piFlow` and runs dense attention by default (avoiding ComfyUI's built-in INT8 Sol-Attn which degrades pi-H3 quality).
+All profiles keep their generated audio in the MP4.
 
 **MiniMax H3 prompt layout.** H3 was trained on a structured prompt. The core wraps a plain
 description in the official layout of `MiniMaxAI/MiniMax-H3/docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md`:
@@ -564,3 +578,10 @@ The installed app and completed installer in dist were retained; D then had
 approximately 33.95 GB free. Ruff, eight import contracts, backend tests,
 TypeScript, ESLint, 162 frontend tests and translation checks passed, and the
 updated local NSIS installer was successfully applied to the installed app.
+
+## AnyFlow 2.0 (0.4.8)
+
+**AnyFlow 2.0 · Wan2.1 14B · BF16** uses the official NVIDIA adapter and FlowMap scheduler in an isolated
+CUDA worker. It takes text and produces a five-second silent shot at 832 x 480 or the matching portrait size.
+The standard full-HD finishing and Videos gallery handle its MP4. Setup and GPU performance are experimental.
+See the [study and model requirements](QWEN4_ANYFLOW.md#anyflow-20).

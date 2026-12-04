@@ -36,12 +36,12 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `pages/Home.tsx` | 443 | HomePage | `/api/lmstudio/server/start`, `/api/models/installed`, `/api/readiness`, `/api/storage` | download.update |
 | `pages/Images.tsx` | 1223 | ImagesPage | `/api/images/check`, `/api/images/components/download`, `/api/images/components/{}`, `/api/images/downloads`, `/api/images/engine`, `/api/images/engine/start` +16 | image. |
 | `pages/Logs.tsx` | 79 | LogsPage | `/api/logs` |  |
-| `pages/Models.tsx` | 1048 | ModelsPage | `/api/downloads`, `/api/downloads/plan`, `/api/models/details`, `/api/models/load`, `/api/models/search`, `/api/models/unload` +1 | download.update |
+| `pages/Models.tsx` | 1068 | ModelsPage | `/api/downloads`, `/api/downloads/plan`, `/api/models/details`, `/api/models/load`, `/api/models/search`, `/api/models/unload` +1 | download.update |
 | `pages/Sessions.tsx` | 1422 | ToolCard, LiveText, LiveBlock, RecalledLine, SavedLine, SwitchLine, ApprovalCard +1 | `/api/models/installed`, `/api/runs`, `/api/runs/{}`, `/api/runs/{}/approvals/{}`, `/api/runs/{}/ask`, `/api/runs/{}/cancel` +4 |  |
 | `pages/Settings.tsx` | 589 | SettingsPage | `/api/brain`, `/api/doctor`, `/api/lmstudio/server/start`, `/api/models/installed` |  |
 | `pages/Teams.tsx` | 697 | TeamsPage | `/api/downloads`, `/api/runs`, `/api/specializations`, `/api/teams`, `/api/teams/plan`, `/api/teams/{}` |  |
 | `pages/ThreeD.tsx` | 196 | ThreeDPage | `/api/3d/gallery`, `/api/3d/gallery/{}`, `/api/3d/gallery/{}/file`, `/api/3d/gallery/{}/restore`, `/api/3d/gallery/{}/save`, `/api/3d/gallery/{}/web` +5 |  |
-| `pages/Videos.tsx` | 287 | VideosPage | `/api/images/engine/start`, `/api/images/engine/stop`, `/api/images/free`, `/api/images/upload`, `/api/videos/collections`, `/api/videos/collections/{}/entries/{}` +7 |  |
+| `pages/Videos.tsx` | 294 | VideosPage | `/api/images/engine/start`, `/api/images/engine/stop`, `/api/images/free`, `/api/images/upload`, `/api/videos/collections`, `/api/videos/collections/{}/entries/{}` +7 |  |
 | `pages/Wizard.tsx` | 174 | Wizard | `/api/scan` | scan.step |
 | `pages/Workflows.tsx` | 1277 | WorkflowsPage | `/api/models/context-advice`, `/api/runs`, `/api/tools`, `/api/workflows`, `/api/workflows/validate`, `/api/workflows/{}` +1 |  |
 

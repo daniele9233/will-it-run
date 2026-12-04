@@ -1,0 +1,13 @@
+[
+  {
+    "role": "high",
+    "folder": "diffusion_models",
+    "repo": "TenStrip/10Eros-Max",
+    "revision": "875036a9e9c363483095c82ee5da18fee3cef08b",
+    "remote_path": "10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors",
+    "filename": "10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors",
+    "size": 22893198448,
+    "sha256": "776194990379ecaf81f8c56925164894f78f3ab27d905c23d85c1164f20ec5bc",
+    "url": "https://huggingface.co/TenStrip/10Eros-Max/resolve/875036a9e9c363483095c82ee5da18fee3cef08b/10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors"
+  }
+]

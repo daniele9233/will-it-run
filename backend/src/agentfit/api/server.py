@@ -586,6 +586,12 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         companions = request.companions
         if entry.mmproj_files and not companions:
             companions = [min(entry.mmproj_files, key=lambda f: f.size_bytes or 0)]
+        if file.shards:
+            if not all(part.size_bytes and part.sha256 for part in file.shards):
+                raise HTTPException(status_code=400, detail="Refresh the model files to retrieve the size and checksum of each shard.")
+            shard_names = {(part.repo, part.filename) for part in file.shards}
+            companions = [*file.shards[1:], *(c for c in companions if (c.repo, c.filename) not in shard_names)]
+            file = file.shards[0]
         return request.model_copy(
             update={
                 "filename": file.filename, "quant": file.quant, "size_bytes": file.size_bytes,

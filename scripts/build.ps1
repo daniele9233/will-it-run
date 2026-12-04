@@ -79,6 +79,7 @@ Invoke-Step "Freeze the core (PyInstaller)" {
         --distpath (Join-Path $backend "dist") --workpath (Join-Path $backend "build") --specpath (Join-Path $backend "build") `
         --collect-data agentfit `
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\trellis_worker.py');agentfit/imagegen" `
+        --add-data "$(Join-Path $backend 'src\agentfit\imagegen\anyflow_worker.py');agentfit/imagegen" `
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\trellis_web_worker.py');agentfit/imagegen" `
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\trellis_blender.py');agentfit/imagegen" `
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\hi3d_worker.py');agentfit/imagegen" `

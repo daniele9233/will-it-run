@@ -36,7 +36,7 @@ Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, 
 | `lmstudio/__init__.py` | 19 |  |  | test_lmstudio.py |
 | `locales/__init__.py` | 6 | Translation catalogs, keyed by the English text. |  |  |
 | `logging_setup.py` | 111 | Structured JSON-lines logging with secret redaction. | **JsonFormatter**, redact_text(), redact(), configure_logging(), get_logger(), log_event(), read_log_tail() | test_core.py |
-| `media_runtime.py` | 238 | Isolated local media runtimes; never install ML dependencies in the core environment. | **ModelDiskSpaceError**, local_media_tools(), private_env(), run_logged(), install_local_package(), isolated_python(), source_checkout(), safe_member(), digest_file() +2 more | test_media_runtime.py |
+| `media_runtime.py` | 256 | Isolated local media runtimes; never install ML dependencies in the core environment. | **ModelDiskSpaceError**, local_media_tools(), private_env(), run_logged(), install_local_package(), isolated_python(), source_checkout(), safe_member(), digest_file() +2 more | test_media_runtime.py |
 | `migrations/__init__.py` | 1 |  |  |  |
 | `paths.py` | 113 | Windows data locations. | adopt_legacy_data(), local_dir(), roaming_dir(), ensure(), db_path(), checkpoint_db_path(), cache_dir(), logs_dir(), workspaces_dir() +2 more | test_clone_picture.py, test_core.py |
 | `runtime.py` | 89 | Model runtime abstraction. | **RuntimeUnavailable**, **ModelRuntime** | test_lmstudio.py |

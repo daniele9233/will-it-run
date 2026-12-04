@@ -107,8 +107,61 @@ bundled with Bionic failed to connect to their local service. Starting Bionic in
 and starting the daemon did not establish a CLI connection. The session also could not resolve
 `api.github.com`, preventing a direct download of an updated llama.cpp executable. About
 14,357 MiB of GPU memory was occupied and only 4.05 GiB of system RAM was available at the
-initial check. Retry after a Qwen4-tokenizer-compatible CUDA engine is accessible and memory
-is available. Verify actual engine load settings before choosing a larger context.
+initial check.
+
+### Windows CUDA benchmark on the RTX 4080 SUPER and 32 GB RAM
+
+llama.cpp [b12977](https://github.com/ggml-org/llama.cpp/releases/tag/b12977), commit
+`1579b0254`, loads the 882 tensors and generates text from the same three Q4_K shards.
+Both Windows CUDA 12.4 archives passed the release SHA-256 checks before extraction.
+The tests used the systemd prompt above in a single slot, Q8_0 K/V, Flash Attention,
+and disabled reasoning. The 4,096-token server run used 65 input tokens and generated
+256 output tokens from a cold prompt cache.
+
+| Placement and runtime | Slot context | Prompt tok/s | Generation tok/s |
+| --- | ---: | ---: | ---: |
+| Automatic fitting and lazy PLE, CLI | 4,096 | 12.0 | 16.1 |
+| All experts on CPU and 10 GiB MoE cache, CLI | 4,096 | 4.4 | 17.9 |
+| 22 CPU expert layers, 3 GiB MoE cache, lazy PLE, CLI | 4,096 | 26.6 | 51.8 |
+| 24 CPU expert layers, 4,352 MiB MoE cache, CPU share 0.5, lazy PLE, server | 4,096 | 42.37 | 63.24 |
+| 20 CPU expert layers, 2,560 MiB MoE cache, pinned host weights, server | 4,096 | 84.77 | 84.48 |
+| 20 CPU expert layers, 2,048 MiB MoE cache, pinned host weights, server | 65,536 | 756.76 | 67.84 |
+
+The first two runs used the CLI's default sampling and ran while memory availability was
+changing. The later runs used greedy sampling, backend sampling and a batch of 1,024
+with microbatch 512. The 84.48 tok/s run placed 11,221 MiB of weights in GPU memory,
+9,155 MiB in page-locked host memory (`CUDA_Host`) and 10,987 MiB in ordinary CPU memory.
+All layers used GPU offload with the experts of 20 layers explicitly placed in host memory.
+`--load-mode none --lazy-mode off` keeps the PLE table resident and lets CUDA access the
+host experts through pinned buffers. This placement uses more RAM than lazy loading.
+
+For the 65,536-token slot, project documentation prefixed the same question. The complete
+request contained 44,572 input tokens, zero reused tokens, and 256 generated tokens.
+Prompt evaluation took 58.90 s and generation took 3.76 s. The two CUDA KV buffers totaled
+850 MiB. Relative to the short profile, the server ran with `-c 65536 --moe-cache-mib 2048
+--ctx-checkpoints 0`. The 80 tok/s threshold passed on the short prompt and missed on the
+44,572-token prompt. No 1M-token run was performed.
+
+Reproduce the short-context profile with the first split file:
+
+```powershell
+& 'D:\SotwareKikko\tools\llama-cpp-qwen4-b12977\llama-server.exe' `
+  -m 'D:\Models\ggml-org\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf' `
+  -c 4096 -np 1 -b 1024 -ub 512 -fa on -ctk q8_0 -ctv q8_0 `
+  -ngl all -ncmoe 20 --moe-cache-mib 2560 --moe-cache-cpu-share 0 `
+  --load-mode none --lazy-mode off --backend-sampling --temp 0 --reasoning off `
+  --host 127.0.0.1 --port 8080 --offline
+```
+
+[Abemelech's RTX 4080 SUPER report](https://x.com/AbemelechM/status/2128730824765825213)
+used Strata's Qwen4 engine and Unsloth UD-Q3_K_XL with an IQ4_NL PLE table. The author
+reported 109.5–123.3 tok/s, 128K configured context, a separate 44.5K prompt test and
+98.7% expert-cache hits. The [Linger AI report](https://x.com/HeyLingerAI/status/2128853801314685070)
+used PolyStrata and a Q3 checkpoint. [Strata 0.2.26](https://github.com/Niko1221/Strata/releases/tag/v0.2.26)
+ships a Windows Qwen4 engine, with up to 1M context for the supported Unsloth GGUF files.
+The Windows direct download was blocked in the managed browser. These third-party results
+were not reproduced with Strata on this PC. A short prompt inside a 4,096-token slot
+does not establish 80 tok/s with a million tokens in use.
 
 ## AnyFlow 2.0
 

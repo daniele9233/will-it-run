@@ -744,3 +744,13 @@ failure. Keep the original GGUF metadata and use an engine supporting the checkp
 tokenizer. Record generation speed as unmeasured when model loading fails. A small first
 shard can contain tokenizer metadata and zero tensors, with the tensors stored in the
 remaining shards. Check the split counts before treating that small file as a failed download.
+
+## 2026-12-04 - Measure Qwen4 expert placement before attributing slow decode to VRAM capacity
+
+On the RTX 4080 SUPER, the same Q4_K checkpoint generated at 16.1 tok/s with automatic
+placement and 84.48 tok/s with 20 CPU expert layers, 2,560 MiB of GPU expert cache and
+page-locked host weights. The fast configuration used `--load-mode none --lazy-mode off`,
+which brings the PLE table into system RAM. Check actual `CUDA_Host` and CUDA buffer sizes,
+available RAM and the runtime timings before selecting that profile. A configured window
+is capacity. Compare long-context performance using the actual prompt and output token
+counts reported by the runtime.

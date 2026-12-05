@@ -22,6 +22,8 @@ dependencies = [
     "langgraph-checkpoint-sqlite>=2.0",
     # Claude through the official SDK (cloud models, see agentfit/cloud).
     "anthropic>=1.13",
+    # OpenTelemetry 1.46.0 breaks FastAPI's native request logging.
+    "opentelemetry-api!=1.46.0",
 ]
 
 [project.optional-dependencies]

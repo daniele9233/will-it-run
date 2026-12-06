@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from agentfit.events import EventBus
-from agentfit.imagegen import ltx25, ltx25_layout, video_setup
+from agentfit.imagegen import layout_automation, ltx25, ltx25_layout, video_setup
 from agentfit.imagegen import video_catalog as catalog
 from agentfit.imagegen.video import VideoRequest, VideoStudio, workflow
 from test_video import FakeVideoClient, ready_status
@@ -206,6 +206,40 @@ def test_a_layout_generation_records_the_layout_the_frame_mapping_and_no_audio(s
     assert row["request"]["seed"] == 42 and row["request"]["layout_video"] == name
     assert row["runtime"]["layout"]["frames"] == 504
     assert row["runtime"]["keyframe_frames"] == [0, 36] and row["runtime"]["audio"] == "none"
+
+
+def test_blender_export_and_automatic_references_feed_ltx_in_frame_order(studio, tmp_path, monkeypatch):
+    source = tmp_path / "flight.blend"
+    source.touch()
+    monkeypatch.setattr("agentfit.imagegen.video_finish.probe", probe())
+
+    def export(path, width, height, frames, directory, cancelled):
+        assert path == source and (width, height, frames) == (1024, 576, 73)
+        assert not cancelled()
+        layout = directory / "layout.mp4"
+        layout.write_bytes(b"mp4")
+        return layout
+
+    def references(_images, name, indices, _prompt, seed, _run_graph, cancelled):
+        assert name in studio.layouts and indices == [0, 36, 72] and seed == 42
+        assert not cancelled()
+        return ["photo0.png", "photo36.png", "photo72.png"], "qwen-image-2.1-int8"
+
+    monkeypatch.setattr(layout_automation, "blender_layout", export)
+    monkeypatch.setattr(layout_automation, "generate_references", references)
+    result = studio.generate(request(layout_video="", image="", blend_path=str(source), auto_references=3))
+    deadline = time.monotonic() + 5
+    job = studio.jobs[result["id"]]
+    while time.monotonic() < deadline and job["status"] in ("queued", "running"):
+        time.sleep(0.02)
+    assert job["status"] == "done", job["error"]
+    row = studio.gallery()[0]
+    assert row["request"]["images"] == ["photo0.png", "photo36.png", "photo72.png"]
+    assert row["runtime"]["reference_model"] == "qwen-image-2.1-int8"
+    assert row["runtime"]["keyframe_frames"] == [0, 36, 72]
+    assert all(n["inputs"]["frame_idx"] == -1 for _, n in nodes(studio.images.client.graph, ltx25_layout.LOOK_NODE))
+    with pytest.raises(ValidationError, match="manually"):
+        request(auto_references=3)
 
 
 def gated_asset() -> dict:

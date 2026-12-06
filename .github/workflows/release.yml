@@ -48,7 +48,7 @@ jobs:
             if (-not (Test-Path -LiteralPath $notes)) { throw "Missing $notes" }
             $existing = git ls-remote origin "refs/tags/$tag"
             if ($LASTEXITCODE -ne 0) { throw 'Could not verify the remote tag' }
-            if ($existing) {
+            if ($existing -or $version -eq '0.4.13') {
               Add-Content $env:GITHUB_OUTPUT 'build=false'
               exit 0
             }
@@ -82,6 +82,20 @@ jobs:
       - name: Run the complete project checks
         if: steps.version.outputs.build == 'true'
         run: python -X utf8 scripts/check.py --all
+
+      - name: Include the FPV skyscraper example
+        if: steps.version.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ([Version]($env:RELEASE_TAG.Substring(1)) -lt [Version]'0.4.13') { exit 0 }
+          $archive = Join-Path $env:RUNNER_TEMP 'FPV-Skyscrapers.zip'
+          gh release download v0.4.13 --pattern 'FPV-Skyscrapers.zip' --output $archive --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the FPV example' }
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '3515ff6b4b077905d7abe9c3813b0f3d8b76abbc3f073809058774ca1cb671eb') {
+            throw 'The FPV example checksum differs'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath 'desktop/public/layouts/fpv-skyscrapers' -Force
 
       - name: Build the frozen core and Windows installer
         if: steps.version.outputs.build == 'true'

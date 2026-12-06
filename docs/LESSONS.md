@@ -754,3 +754,12 @@ which brings the PLE table into system RAM. Check actual `CUDA_Host` and CUDA bu
 available RAM and the runtime timings before selecting that profile. A configured window
 is capacity. Compare long-context performance using the actual prompt and output token
 counts reported by the runtime.
+
+## OpenTelemetry 1.46.0 breaks FastAPI request logging
+
+*Found 2026-12-05 in GitHub Actions run 47388225447.* A fresh install paired
+FastAPI 0.165.1 with the OpenTelemetry API brought in by the Claude SDK.
+FastAPI called `get_logger` with positional arguments that OpenTelemetry 1.46.0
+made keyword-only, so HTTP requests failed even though lint and import checks
+passed. Exclude 1.46.0 in the runtime dependencies so clean CI installs and
+packaged builds both avoid the incompatible release.

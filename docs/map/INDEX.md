@@ -4,27 +4,27 @@
 
 Read this first, then the card of the package you will touch. For symbols, lines and callers use `codegraph explore "<question>"`; for what happened before, `willitrun memory search`. Rules and commands are in `AGENTS.md`.
 
-210 Python files (50,409 lines) · 1071 public symbols · 193 HTTP routes · 23 tables · 66 test files (1395 tests) · 94 UI files (23,353 lines).
+213 Python files (50,931 lines) · 1080 public symbols · 194 HTTP routes · 23 tables · 66 test files (1398 tests) · 94 UI files (23,495 lines).
 
 ## Backend packages (`backend/src/agentfit/<name>/`)
 
 | Package | What it is | Files | Lines | Depends on | Card |
 |---|---|---:|---:|---|---|
-| `api` | Local HTTP API consumed by the desktop UI. | 9 | 2,787 | arena, benchmark, brain, catalog, clone, cloud, core, fit, hardware, imagegen, lmstudio, teams, workflows | `api.md` |
+| `api` | Local HTTP API consumed by the desktop UI. | 9 | 2,795 | arena, benchmark, brain, catalog, clone, cloud, core, fit, hardware, imagegen, lmstudio, teams, workflows | `api.md` |
 | `arena` | The Arena: reliability tests for models, checked by code and never by another model. | 51 | 9,587 | cloud, core, fit, workflows | `arena.md` |
 | `benchmark` | Local measurement | 1 | 237 | core, hardware, lmstudio | `benchmark.md` |
 | `brain` | The Project Brain: the permanent memory of each project. | 13 | 3,050 | core | `brain.md` |
 | `catalog` | Discovery, search, classification, scoring | 8 | 1,658 | core, fit, hardware, lmstudio | `catalog.md` |
 | `clone` | Clone a site: an address in, a project on this PC out (ai-site-cloner, driven by the model the person chooses). | 20 | 7,584 | core, workflows | `clone.md` |
-| `cloud` | Cloud models (Claude, ChatGPT, DeepSeek, Gemini) next to the local ones. | 5 | 1,115 | core | `cloud.md` |
-| `core` | Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, events, paths, downloads, chat, runtime, i18n. | 33 | 4,027 | api, arena, benchmark, brain, catalog, clone, cloud, fit, hardware, imagegen, lmstudio, locales, teams, workflows | `core.md` |
+| `cloud` | Cloud models (Claude, ChatGPT, DeepSeek, Gemini) next to the local ones. | 5 | 1,120 | core | `cloud.md` |
+| `core` | Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, events, paths, downloads, chat, runtime, i18n. | 35 | 4,292 | api, arena, benchmark, brain, catalog, clone, cloud, fit, hardware, imagegen, lmstudio, locales, teams, workflows | `core.md` |
 | `fit` | Quantization tables, memory, speed, fit categories | 6 | 1,005 | core, hardware | `fit.md` |
 | `hardware` | Detection and the usable-memory budget | 6 | 1,029 | core | `hardware.md` |
-| `imagegen` | Image generation and editing through ComfyUI. | 34 | 7,893 | core, hardware | `imagegen.md` |
+| `imagegen` | Image generation and editing through ComfyUI. | 35 | 8,110 | core, hardware | `imagegen.md` |
 | `lmstudio` | CLI wrapper, REST client, runtime | 6 | 1,364 | core, fit, hardware | `lmstudio.md` |
-| `locales` | Translation catalogs, keyed by the English text. | 2 | 928 |  | `locales.md` |
+| `locales` | Translation catalogs, keyed by the English text. | 2 | 940 |  | `locales.md` |
 | `teams` | AI team builder: specializations, roles, model assignment and resource planning. | 5 | 2,538 | catalog, cloud, core, fit, hardware, lmstudio, workflows | `teams.md` |
-| `workflows` | Workflow DSL, validator, LangGraph compiler and run manager. | 11 | 5,607 | brain, cloud, core, hardware, lmstudio, teams | `workflows.md` |
+| `workflows` | Workflow DSL, validator, LangGraph compiler and run manager. | 11 | 5,622 | brain, cloud, core, hardware, lmstudio, teams | `workflows.md` |
 
 ## Other cards
 
@@ -41,7 +41,7 @@ Read this first, then the card of the package you will touch. For symbols, lines
 | `ARENA.md` | Arena | The Arena measures how **reliable** a model is. |
 | `CLONE.md` | Clone a site | An address in, a Next.js project on this PC out. |
 | `CLOUD.md` | Cloud models | Will It Run runs models on this PC through LM Studio. |
-| `DECISIONS.md` | Decisions | Added `pi-h3-dwd` (`imagegen/pi_h3.py`, `data/pi_h3_assets.json`) as a separate video profile sharing `D:\Models\video\minimaxh3` with MiniMax H3 FL2… |
+| `DECISIONS.md` | Decisions | Chat replaces the PLE table entry with the installed Qwen4 Compact Strata model. |
 | `DESIGN.md` | Design: file e dove vivono | Mappa dei file che determinano l'aspetto, il linguaggio visivo e i testi dell'interfaccia di **Will It Run**, con accanto le immagini delle schermate… |
 | `DEVELOPMENT.md` | Development | Working with a model on this code is described in [AGENT_CONTEXT.md](AGENT_CONTEXT.md). |
 | `HARDWARE_DETECTION.md` | Hardware detection | `willitrun hardware` and the Hardware page show the result. |
@@ -62,7 +62,7 @@ Read this first, then the card of the package you will touch. For symbols, lines
 | `VIDEO_STUDIO.md` | Video studio | The Videos page is embedded in Will It Run below Images. |
 | `WINDOWS.md` | Windows | Will It Run version 1 targets Windows 11 x64 and nothing else. |
 | `WORKFLOWS.md` | Workflows | A workflow is a graph of agents, human approval gates and conditional edges. |
-| `RELEASE_NOTES_<version>.md` | Release notes | One file per published version: 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6, 0.4.7, 0.4.8, 0.4.9, 0.4.10. |
+| `RELEASE_NOTES_<version>.md` | Release notes | One file per published version: 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6, 0.4.7, 0.4.8, 0.4.9, 0.4.10, 0.4.13. |
 
 ## Scripts (`scripts/`)
 

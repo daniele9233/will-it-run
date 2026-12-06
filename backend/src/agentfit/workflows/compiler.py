@@ -30,6 +30,7 @@ from pydantic import ValidationError
 
 from agentfit.brain import service as memory_tools
 from agentfit.runtime import ModelRuntime
+from agentfit.strata import KEY as STRATA_KEY
 from agentfit.workflows import checks, conditions, schemas, tools
 from agentfit.workflows.dsl import END, START, AgentDef, ApprovalDef, CheckDef, Escalation, WorkflowDef
 from agentfit.workflows.model_manager import AUTO_WORKING_NEED, ModelLoadError, ModelManager
@@ -737,10 +738,15 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
         progress.instance_id = lease.instance_id
         progress.context_length = lease.context_length
         tool_chars = len(json.dumps(kwargs["tools"])) if kwargs.get("tools") else 0
-        removed = fit_messages(progress.messages, lease.context_length, tool_chars, progress.chars_per_token)
-        if removed:
-            ctx.emit("node.trimmed", {"node": agent.id, "characters": removed, "context_length": lease.context_length})
-        kwargs.setdefault("max_tokens", output_budget(ctx, agent, progress.messages, tool_chars))
+        if lease.model_key == STRATA_KEY:
+            # Strata counts the actual prompt tokens, including its chat template.
+            kwargs.setdefault("max_tokens", MAX_OUTPUT_TOKENS)
+            kwargs["check_cancelled"] = ctx.check_cancelled
+        else:
+            removed = fit_messages(progress.messages, lease.context_length, tool_chars, progress.chars_per_token)
+            if removed:
+                ctx.emit("node.trimmed", {"node": agent.id, "characters": removed, "context_length": lease.context_length})
+            kwargs.setdefault("max_tokens", output_budget(ctx, agent, progress.messages, tool_chars))
         progress.budget = int(kwargs["max_tokens"])
         prompt_chars = sum(_message_chars(m) for m in progress.messages) + tool_chars
         live: LiveText | None = None

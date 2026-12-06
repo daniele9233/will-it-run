@@ -1,5 +1,28 @@
 # Decisions
 
+## 0.4.13 — Qwen4 Compact in Chat
+
+Chat replaces the PLE table entry with the installed Qwen4 Compact Strata model.
+The old key remains valid for saved conversations. Strata opens its native
+runtime on demand, counts exact prompt tokens against the fixed 524,288-token
+context, streams text through the existing chat run, and releases GPU memory
+when the request finishes or is cancelled. It uses its isolated tokenizer and
+engine and accepts no tool or structured-output requests. LM Studio still
+provides the other local chat models.
+
+## 0.4.12 — Layout to Render and the local 3D runtime
+
+Layout to Render offers a bundled nine-second FPV shot or an uploaded layout. The bundled
+shot uses an MP4 layout and three Qwen-Image references made from the same Blender camera. Its
+reference frames are 0, 108 and 216 at 24 FPS. The default resolution is 1024 × 576 for
+a 16 GB GPU. The preview is a completed LTX render. Custom guides, camera layout settings and direct Blender import remain
+under Advanced settings.
+
+The sidebar uses the packaged Tauri version. The core and desktop version are advanced
+together in the local build. TRELLIS.2 prefers the saved WSL distribution and checks
+other registered distributions for a complete installation when the saved one fails.
+The installer persists the selected distribution only after verifying the model weights.
+
 ## 2026-11-22 - pi-H3 DWD added alongside MiniMax H3 FL2VA for direct comparison
 
 Added `pi-h3-dwd` (`imagegen/pi_h3.py`, `data/pi_h3_assets.json`) as a separate video profile
@@ -897,3 +920,12 @@ The Layout profile, bundled node and ComfyUI model-path registration now coexist
 isolated AnyFlow runner and Qwen4 catalog. A local ComfyUI restart requires a readable empty
 queue and matches the configured script before stopping an external process. On a version bump
 on master, the release workflow can build and publish a new Windows tag with its verified assets.
+
+## 2026-12-05 - Prepare photographic guides inside the Layout to Render job
+
+The same cancellable video job exports a selected Blender scene when needed,
+extracts exact frames from the layout, edits them through an installed Qwen-Image
+workflow, then runs LTX with those guides. Later edits get the first photograph
+as a style reference and their own layout frame as the spatial reference. Keep
+the camera's 24 FPS timing and record the actual image model, input files and
+anchor indices with the video. Keep the existing manual guides available.

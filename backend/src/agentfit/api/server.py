@@ -53,6 +53,7 @@ from agentfit.imagegen.lab import ThreeDLab
 from agentfit.lmstudio import DOWNLOAD_URL, LMStudioError
 from agentfit.logging_setup import get_logger, read_log_tail, redact
 from agentfit.runtime import RuntimeUnavailable
+from agentfit.strata import KEY as STRATA_KEY
 from agentfit.teams import specializations as spec_mod
 from agentfit.teams.builder import TeamError, TeamRequest, plan_to_summary, resolve_model_keys
 from agentfit.workflows import checks as checks_mod
@@ -937,6 +938,10 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     def chats_list() -> dict[str, Any]:
         return {"chats": svc.chats.list()}
 
+    @app.get("/api/chats/models", dependencies=guard)
+    def chats_models() -> dict[str, Any]:
+        return {"models": [model.model_dump() for model in svc.chat_models()]}
+
     @app.get("/api/chats/{chat_id}", dependencies=guard)
     def chats_get(chat_id: str) -> dict[str, Any]:
         try:
@@ -949,7 +954,10 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Write a message.")
         if is_cloud(body.model_key):
             pass  # called over the Internet; a missing key is reported by the call itself
-        elif not any(m.model_key == body.model_key for m in svc.installed_models()):
+        elif body.model_key == STRATA_KEY:
+            if svc.strata.installed() is None:
+                raise HTTPException(status_code=409, detail=tr("The local Qwen4 Strata files are missing."))
+        elif not any(m.model_key == body.model_key for m in svc.chat_models()):
             raise HTTPException(status_code=409, detail="Choose a model that is installed in LM Studio, or a cloud model.")
         elif not svc.runtime.ensure_server():
             raise HTTPException(status_code=503, detail="LM Studio's local server is not running and could not be started.")

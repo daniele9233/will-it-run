@@ -25,6 +25,8 @@ from typing import Any
 
 from agentfit import paths
 from agentfit.db import Database, utcnow
+from agentfit.strata import CONTEXT as STRATA_CONTEXT
+from agentfit.strata import KEY as STRATA_KEY
 from agentfit.workflows import schemas
 from agentfit.workflows.dsl import END, START, AgentDef, EdgeDef, ModelSlot, WorkflowDef, WorkflowMeta
 from agentfit.workflows.runner import TERMINAL, RunManager, RunRecord
@@ -91,13 +93,18 @@ def session_background(record: RunRecord, files: list[str]) -> str:
 
 def definition(model_key: str) -> WorkflowDef:
     """The one-agent workflow a chat message runs as."""
+    strata = model_key == STRATA_KEY
+    slot = ModelSlot(label="Chat", model_key=model_key, context_length=STRATA_CONTEXT) if strata else ModelSlot(
+        label="Chat", model_key=model_key, auto_tune=True
+    )
     return WorkflowDef(
         workflow=WorkflowMeta(id=CHAT_WORKFLOW, name="Chat", description="One model in conversation.", max_steps=4, category="chat"),
-        models={"chat": ModelSlot(label="Chat", model_key=model_key, auto_tune=True)},
+        models={"chat": slot},
         agents=[
             AgentDef(
                 id="assistant", role="Assistant", goal="Help the person you are talking with, one message at a time.",
-                model="chat", system_prompt=PROMPT, tools=list(TOOLS), output_schema=schemas.TEXT, max_tool_rounds=40,
+                model="chat", system_prompt="Answer in the person's language." if strata else PROMPT,
+                tools=[] if strata else list(TOOLS), output_schema=schemas.TEXT, max_tool_rounds=40,
             )
         ],
         edges=[EdgeDef(source=START, target="assistant"), EdgeDef(source="assistant", target=END)],

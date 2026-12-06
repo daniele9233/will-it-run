@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
@@ -16,7 +17,16 @@ from pydantic import BaseModel, Field, model_validator
 
 from agentfit import paths
 from agentfit.i18n import tr
-from agentfit.imagegen import anyflow, eros_max, ltx25, ltx25_layout, minimax_h3, pi_h3, video_finish
+from agentfit.imagegen import (
+    anyflow,
+    eros_max,
+    layout_automation,
+    ltx25,
+    ltx25_layout,
+    minimax_h3,
+    pi_h3,
+    video_finish,
+)
 from agentfit.imagegen import video_catalog as catalog
 from agentfit.imagegen.comfy import ComfyUnavailable, status_message
 from agentfit.imagegen.keyframes import default_times, frame_indices
@@ -56,6 +66,8 @@ class VideoRequest(BaseModel):
     # Layout to Render: the grey layout video (a ComfyUI input name), the Look Still is images[0] and the
     # optional extra keyframes are images[1:], each with an explicit output frame index and a strength.
     layout_video: str = Field(default="", max_length=500)
+    blend_path: str = Field(default="", max_length=32767)
+    auto_references: int = Field(default=0, ge=0, le=3)
     keyframe_frames: list[int] = Field(default_factory=list, max_length=8)
     keyframe_strengths: list[float] = Field(default_factory=list, max_length=8)
     adapter_strength: float = Field(default=1.0, ge=0.0, le=2.0)
@@ -74,12 +86,18 @@ class VideoRequest(BaseModel):
             self.image = self.images[0]
         elif self.image:
             self.images = [self.image]
-        if not self.layout_video or not self.image or not self.prompt.strip():
+        if self.blend_path:
+            path = Path(self.blend_path)
+            if self.layout_video or not self.auto_references or not path.is_absolute() or path.suffix.lower() != ".blend":
+                raise ValueError(tr("Choose an absolute .blend file and enable automatic references."))
+        if self.auto_references and (self.images or self.keyframe_frames or self.keyframe_strengths):
+            raise ValueError(tr("Choose automatic references or manually uploaded pictures."))
+        if not (self.layout_video or self.blend_path) or not (self.image or self.auto_references) or not self.prompt.strip():
             raise ValueError(tr("Layout to Render needs a layout video, a Look Still and a short description of the finished shot."))
         if len(self.images) > selected.max_images:
             raise ValueError(tr("Layout to Render takes the Look Still and at most {count} extra keyframes.").format(
                 count=selected.max_images - 1))
-        extra = len(self.images) - 1
+        extra = max(0, len(self.images) - 1)
         if len(self.keyframe_frames) != extra or len(self.keyframe_strengths) != extra:
             raise ValueError(tr("Give a frame index and a strength for each extra keyframe."))
         if any(b <= a for a, b in pairwise(self.keyframe_frames)):
@@ -99,7 +117,7 @@ class VideoRequest(BaseModel):
         if not selected.max_images and self.input_mode != "text-to-video":
             raise ValueError(tr("This video model takes text prompts only."))
         # Saved recipes carry every field at its default, so only a value that would change something counts.
-        layout_used = bool(self.layout_video or self.keyframe_frames or self.keyframe_strengths
+        layout_used = bool(self.layout_video or self.blend_path or self.auto_references or self.keyframe_frames or self.keyframe_strengths
                            or self.adapter_strength != 1.0 or self.video_strength != 1.0)
         if (selected.input_mode == "layout") != (self.input_mode == "layout"):
             raise ValueError(tr("LTX 2.5 — Layout to Render takes a layout video and a Look Still, and only that model does."))
@@ -195,8 +213,6 @@ def workflow(r: VideoRequest, files: dict[str, str], job_id: str) -> dict[str, A
         return eros_max.workflow(r, files, job_id)
     if family == "ltx25":
         return ltx25.workflow(r, files, job_id)
-    if family == "ltx25-layout":
-        return ltx25_layout.workflow(r, files, job_id)
     raise ValueError(tr("AnyFlow runs in its own local runtime."))
 
 
@@ -330,7 +346,9 @@ class VideoStudio:
             raise ValueError(tr("The video engine is not ready. Check the components and start the engine."))
         if request.duration_seconds is not None and not status["finishing"]["ready"]:
             raise ValueError(tr("Full HD video needs local FFmpeg and FFprobe."))
-        if request.input_mode == "layout":
+        if request.blend_path and not Path(request.blend_path).is_file():
+            raise ValueError(tr("The Blender project could not be found."))
+        if request.input_mode == "layout" and not request.blend_path:
             self._check_layout(request)
         request = request.model_copy(update={"seed": uuid.uuid4().int & 0x7fffffff if request.seed < 0 else request.seed})
         with self.lock:
@@ -354,10 +372,36 @@ class VideoStudio:
         if any(item[1] == prompt_id for item in queue.get("queue_running", [])):
             client.interrupt()
 
+    def _wait_prompt(self, client: Any, prompt_id: str, started: float, cancelled: Callable[[], bool],
+                     progress: Callable[[], None]) -> dict[str, Any]:
+        silent_since = None
+        while True:
+            if cancelled() or time.monotonic() - started > 7200:
+                self._cancel_prompt(client, prompt_id)
+                if cancelled():
+                    raise video_finish.VideoCancelled
+                raise ValueError(tr("Video generation timed out after two hours."))
+            progress()
+            try:
+                entry = client.history(prompt_id)
+                silent_since = None
+            except ComfyUnavailable as exc:
+                if not _engine_busy(exc):
+                    raise
+                silent_since = silent_since or time.monotonic()
+                if time.monotonic() - silent_since >= ENGINE_SILENCE_LIMIT:
+                    raise
+                entry = None
+            if entry:
+                if error := status_message(entry):
+                    raise ValueError(error)
+                return entry
+            time.sleep(1)
+
     def _run(self, job: dict[str, Any], request: VideoRequest, files: dict[str, str]) -> None:
         client = self.images.client
         started = time.monotonic()
-        stream = ProgressStream(client)
+        stream: ProgressStream | None = None
 
         def cancelled() -> bool:
             with self.lock:
@@ -368,7 +412,37 @@ class VideoStudio:
             with self.lock:
                 job.update(stage=value, percent={"finishing": 90, "verifying": 97}[value], step=None, total=None)
 
+        def run_reference(graph: dict[str, Any], index: int) -> dict[str, Any]:
+            with self.lock:
+                job.update(stage="references", percent=None, step=index + 1, total=request.auto_references)
+            if cancelled():
+                raise video_finish.VideoCancelled
+            return self._wait_prompt(client, client.queue(graph), started, cancelled, lambda: None)
+
+        reference_model = None
         try:
+            if request.blend_path:
+                with self.lock:
+                    job.update(status="running", stage="blender")
+                # Use the video workspace rather than the Windows sandbox temp path,
+                # whose braces Blender interprets as output filename variables.
+                with tempfile.TemporaryDirectory(prefix="blender-layout-", dir=paths.ensure(self.directory)) as scratch:
+                    layout = layout_automation.blender_layout(
+                        Path(request.blend_path), request.width, request.height, request.frames, Path(scratch), cancelled)
+                    if cancelled():
+                        raise video_finish.VideoCancelled
+                    info = self.add_layout(layout.read_bytes(), layout.name)
+                request = request.model_copy(update={"blend_path": "", "layout_video": info["name"]})
+                self._check_layout(request)
+            if request.auto_references:
+                with self.lock:
+                    job.update(status="running", stage="references")
+                indices = layout_automation.reference_frames(request.frames, request.auto_references)
+                names, reference_model = layout_automation.generate_references(
+                    self.images, request.layout_video, indices, request.prompt, request.seed, run_reference, cancelled)
+                request = request.model_copy(update={"images": names, "image": names[0],
+                                                     "keyframe_frames": indices[1:], "auto_references": 0,
+                                                     "keyframe_strengths": [0.85] * (len(names) - 1)})
             folder = paths.ensure(self.directory)
             with tempfile.TemporaryDirectory(prefix=f"{job['id']}-", dir=folder) as scratch:
                 source = Path(scratch) / "native.mp4"
@@ -377,7 +451,8 @@ class VideoStudio:
                         job.update(status="running", stage="generation", percent=None)
                     self.anyflow.render(request, source, cancelled)
                 else:
-                    source.write_bytes(self._comfy_video(job, request, files, stream, started))
+                    stream = ProgressStream(client)
+                    source.write_bytes(self._comfy_video(job, request, files, stream, started, cancelled))
                 output = source
                 final = None
                 if request.duration_seconds is not None:
@@ -391,6 +466,8 @@ class VideoStudio:
                                "keyframe_strengths": [1.0, *request.keyframe_strengths],
                                "frame_mapping": "output frame i = layout frame i (the first N frames)",
                                "audio": "none"}
+                    if reference_model:
+                        runtime.update(reference_model=reference_model, reference_images=request.images)
                 else:
                     runtime = {"keyframe_times": request.times(),
                                "keyframe_frames": frame_indices(request.times(), request.seconds(), request.frames)}
@@ -421,53 +498,31 @@ class VideoStudio:
             with self.lock:
                 job.update(status="failed", error=str(exc))
         finally:
-            stream.close()
+            if stream is not None:
+                stream.close()
             with self.lock:
                 job["elapsed"] = round(time.monotonic() - started, 1)
             self.images.bus.publish("video.update", {"id": job["id"]})
 
     def _comfy_video(self, job: dict[str, Any], request: VideoRequest, files: dict[str, str],
-                     stream: ProgressStream, started: float) -> bytes:
+                     stream: ProgressStream, started: float, cancelled: Callable[[], bool]) -> bytes:
         client = self.images.client
         graph = workflow(request, files, job["id"])
         save_id = next((key for key, node in graph.items() if node["class_type"] == "SaveVideo"), "16")
         progress = VideoProgress(graph)
-        silent_since: float | None = None
         prompt_id = client.queue(graph)
         progress.prompt_id = prompt_id
         with self.lock:
-            job.update(status="running", stage="generation", percent=None)
-        while True:
-            with self.lock:
-                is_cancelled = job["cancel"]
-                job["elapsed"] = round(time.monotonic() - started, 1)
-            if is_cancelled:
-                self._cancel_prompt(client, prompt_id)
-                raise video_finish.VideoCancelled
-            if time.monotonic() - started > 7200:
-                self._cancel_prompt(client, prompt_id)
-                raise ValueError(tr("Video generation timed out after two hours."))
+            job.update(status="running", stage="generation", percent=None, step=None, total=None)
+
+        def poll_progress() -> None:
             for event in stream.poll():
                 update = progress.event(event)
                 if update:
                     with self.lock:
                         job.update(update)
-            try:
-                entry = client.history(prompt_id)
-                silent_since = None
-            except ComfyUnavailable as exc:
-                if not _engine_busy(exc):
-                    raise
-                # Under memory pressure ComfyUI keeps working but answers HTTP late.
-                silent_since = silent_since or time.monotonic()
-                if time.monotonic() - silent_since >= ENGINE_SILENCE_LIMIT:
-                    raise
-                entry = None
-            if entry:
-                break
-            time.sleep(1)
-        if error := status_message(entry):
-            raise ValueError(error)
+
+        entry = self._wait_prompt(client, prompt_id, started, cancelled, poll_progress)
         outputs = entry.get("outputs", {}).get(save_id, {})
         videos = outputs.get("images", []) + outputs.get("videos", [])
         video = next((v for v in videos if str(v.get("filename", "")).lower().endswith(".mp4")), None)

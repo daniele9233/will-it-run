@@ -1,3 +1,4 @@
+import { version } from "../../src-tauri/tauri.conf.json";
 import {
   Activity,
   BookOpen,
@@ -23,7 +24,6 @@ import {
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { version } from "../../package.json";
 import { gbFromMb } from "../lib/format";
 import { useBus, useInterval } from "../lib/hooks";
 import { type PageId, useApp } from "../lib/store";
@@ -109,6 +109,9 @@ function Sidebar() {
         ))}
       </div>
       <StatusArea />
+      <p className="shrink-0 border-t border-line px-4 py-2 font-mono text-xs tabular-nums text-ink-2" aria-label={t("App version {version}", { version })}>
+        v{version}
+      </p>
     </nav>
   );
 }
@@ -185,7 +188,6 @@ function StatusArea() {
         </div>
         <Meter value={ramTotal ? ramUsed / ramTotal : 0} tone="off" label={t("System memory in use")} height={4} />
       </div>
-      <p className="selectable tabular text-ink-2">{t("Version {version}", { version })}</p>
     </div>
   );
 }

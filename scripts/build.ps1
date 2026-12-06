@@ -78,6 +78,7 @@ Invoke-Step "Freeze the core (PyInstaller)" {
     & $python -m PyInstaller --noconfirm --clean --onedir --console --name willitrun-core `
         --distpath (Join-Path $backend "dist") --workpath (Join-Path $backend "build") --specpath (Join-Path $backend "build") `
         --collect-data agentfit `
+        --add-data "$(Join-Path $backend 'src\agentfit\strata_worker.py');agentfit" `
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\trellis_worker.py');agentfit/imagegen" `
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\anyflow_worker.py');agentfit/imagegen" `
         --add-data "$(Join-Path $backend 'src\agentfit\imagegen\trellis_web_worker.py');agentfit/imagegen" `

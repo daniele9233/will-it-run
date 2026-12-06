@@ -16,6 +16,9 @@ from agentfit.config import Settings
 from agentfit.db import Database
 from agentfit.events import EventBus
 from agentfit.lmstudio.models import InstalledModel, LMStudioInstall
+from agentfit.strata import CONTEXT as STRATA_CONTEXT
+from agentfit.strata import KEY as STRATA_KEY
+from agentfit.strata import PLE as STRATA_PLE
 from agentfit.workflows.runner import RunManager
 from conftest import load_profile
 from fakes import FakeRuntime, auto_reply, tool_call
@@ -94,6 +97,37 @@ def test_installed_models_with_fit(api):
     (card,) = data["cards"]
     assert card["installed"] and card["installed_key"] == "qwen3-14b" and card["fit"]["category"] == "PERFECT"
     assert data["total_bytes"] == INSTALLED.size_bytes
+
+
+def test_chat_routes_the_legacy_qwen4_key_to_strata_without_lmstudio(api, monkeypatch):
+    api.runtime.installed = [INSTALLED, InstalledModel(model_key="ple-import", display_name="PLE table", filename=STRATA_PLE)]
+    api.runtime.online = False
+    strata = api.services.strata
+    native = InstalledModel(model_key=STRATA_KEY, display_name="Compact", format="strata", max_context_length=STRATA_CONTEXT)
+    monkeypatch.setattr(strata, "installed", lambda: native)
+    seen = []
+
+    def complete(messages, **options):
+        seen.append((messages, options))
+        return {"choices": [{"message": {"content": "PRONTO"}, "finish_reason": "stop"}]}
+
+    monkeypatch.setattr(strata, "complete", complete)
+    api.services.runs.runtime = api.services.models_runtime
+    choices = api.get("/api/chats/models").json()["models"]
+    assert [row["model_key"] for row in choices] == [STRATA_KEY, INSTALLED.model_key]
+    legacy = api.services.chats.create("Qwen4 chat", STRATA_KEY)["id"]
+    message = "START " + (" stone" * 520_000) + " END"
+    response = api.post(f"/api/chats/{legacy}/messages", json={"message": message, "model_key": STRATA_KEY})
+    assert response.status_code == 200
+    run = response.json()["run"]
+    for _ in range(100):
+        if api.services.runs.get(run).status in {"completed", "failed"}:
+            break
+        time.sleep(0.02)
+    assert api.get(f"/api/chats/{legacy}").json()["turns"][0]["answer"] == "PRONTO"
+    (messages, options), = seen
+    assert message in messages[-1]["content"]
+    assert options["max_tokens"] == 16_384 and not options.get("tools")
 
 
 def test_search_with_uncensored_filter(api):

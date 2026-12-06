@@ -8,7 +8,7 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 |---|---:|---|---|
 | `test_3d_lab.py` | 9 | Additional engines share references/queue and never replace existing gallery models. | api, imagegen |
 | `test_agent_hooks.py` | 15 | The scripts that keep the map and the memory current and stop edits that cannot work (scripts/hooks, .githooks, .claude/settings.json). |  |
-| `test_api.py` | 37 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, core, lmstudio, workflows |
+| `test_api.py` | 38 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, core, lmstudio, workflows |
 | `test_arena_api.py` | 22 | The Arena over HTTP: what a run could ask, the models, a run from start to report, the answers, the files, and the questions the person has to answer… | api, arena, core, workflows |
 | `test_arena_assets.py` | 10 | The pictures and PDFs the suite builds itself: deterministic, readable, and with a truth known exactly. | arena, core |
 | `test_arena_bank.py` | 11 | The question bank, held to account: every question passes its own reference answer, fails its wrong ones, and the packs hold exactly the number of qu… | arena, core |
@@ -62,12 +62,12 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_streaming.py` | 9 | The schema a model is held to, and the text it generates as it is generated. | core, lmstudio, workflows |
 | `test_teams.py` | 37 | Team builder, model sharing and the resource optimizer. | catalog, core, hardware, lmstudio, teams, workflows |
 | `test_tool_loop_guards.py` | 15 | What keeps a tool loop moving: a file read twice, rounds of reading without writing, a small budget for a fix, edits instead of rewrites, and trimmin… | core, workflows |
-| `test_trellis.py` | 14 | 3D pipeline and authenticated API, using fakes without WSL, network or GPU. | api, core, imagegen |
+| `test_trellis.py` | 15 | 3D pipeline and authenticated API, using fakes without WSL, network or GPU. | api, core, imagegen |
 | `test_verification.py` | 26 | Verification workflows: isolation, deterministic checks and the ledger. | core, teams, workflows |
 | `test_video.py` | 32 | Video workflow and lifecycle, without ComfyUI, GPU, network or user data. | api, core, imagegen |
 | `test_video_collections.py` | 4 | Prompt collections: finished videos kept with the prompts that made them. | api, core, imagegen |
 | `test_video_finish.py` | 7 | Finishing contracts without external programs, network, GPU or owner data. | core, imagegen |
-| `test_video_layout.py` | 18 | LTX-2.5 Layout to Render: graph, validation, layout intake and the gated adapter, without ComfyUI or network. | core, imagegen |
+| `test_video_layout.py` | 19 | LTX-2.5 Layout to Render: graph, validation, layout intake and the gated adapter, without ComfyUI or network. | core, imagegen |
 | `test_video_progress.py` | 6 | Video progress belongs to one prompt and never turns socket loss into job failure. | imagegen |
 | `test_video_prompts.py` | 4 | Prompt pairs persist as text, without starting a model or touching owner data. | imagegen |
 | `test_video_setup.py` | 11 | Verified, resumable video model setup and graph progress, using HTTP fakes, never GPU or owner data. | core, imagegen |

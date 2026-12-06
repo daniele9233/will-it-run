@@ -126,7 +126,39 @@ take a camera trajectory or two ends, not several anchors, and are an older gene
 
 ## LTX 2.5 — Layout to Render (since 2026-11-27)
 
-The video-to-video profile `ltx25-layout-to-render` ships in 0.4.9. It runs Lightricks'
+Open **Videos → Layout to Render**. Choose **FPV skyscraper flight** to preview
+the bundled shot or choose a 24 FPS layout video. The Windows installer includes the example. For a source build, extract `FPV-Skyscrapers.zip` from the v0.4.13 release into `desktop/public/layouts/fpv-skyscrapers/` before building. The FPV example has one continuous
+Blender camera, 217 frames, and three guides generated with Qwen-Image from
+the same camera at frames 1, 109 and 217. The preview shows the tested LTX result. **Render the layout** submits that setup directly at
+1024 × 576. The Blender project can be downloaded from the example card.
+
+For custom shots, describe the desired lighting and materials in **Describe the
+finished first frame**. **Advanced settings** contains direct Blender import,
+the copyable Blender prompt, manual guides, resolution, duration and strengths.
+
+**Automatic references** accepts a local Blender project or an exported layout
+video. For a Blender project the desktop passes the chosen absolute file path to
+Blender in background mode with project auto-execution disabled. The active
+scene must already have a camera, compatible aspect ratio and a 24 FPS
+timeline. Will It Run renders that frame range in Workbench and encodes the
+blockout locally. On a PC where Blender is installed elsewhere, the engine can
+find it on PATH or through the `WILLITRUN_BLENDER` executable path.
+
+The default three references are the first frame, the midpoint and the last
+frame of the requested output. A ready local Qwen-Image 2.1 edit workflow turns
+the exact blockout frames into photo references. Later frames use the first
+photo for materials and lighting while retaining their own layout. The job
+queues these edits in order, then uses the generated names as LTX's Look Still
+and extra guides. The video recipe records which image model and frames were
+used. One or two references and the manual MP4/image workflow are also
+available. These are generative guides, so inspect geometry in the result.
+
+The local city drone trial used 73 frames at 1024 × 576 and 24 FPS from one Blender
+camera. The Layout to Render result followed the ascent, but changed nearby window
+shapes during the bank. This remained visible with an extra guide at frame index 50.
+Use the Blender beauty render as the master when facade geometry has to stay exact.
+
+The video-to-video profile `ltx25-layout-to-render` runs Lightricks'
 **LTX-2.5 22B IC-LoRA Layout to Render** adapter on the distilled LTX-2.5 already used by the keyframe profile.
 A grey layout animation (a clay or blocking render from Blender, Unreal or similar) sets the camera, the movement and
 where every object sits; a **Look Still** (the art-directed first frame, made from the same layout frame with any

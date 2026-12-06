@@ -20,7 +20,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `pages/Arena.tsx` | 315 | ArenaPage | `/api/arena/compare`, `/api/arena/runs`, `/api/arena/runs/{}`, `/api/arena/runs/{}/resume` | arena.model, arena.progress, arena.run |
 | `pages/Benchmarks.tsx` | 191 | BenchmarksPage | `/api/benchmarks`, `/api/models/installed` | benchmark.progress |
 | `pages/Brain.tsx` | 529 | BrainPage | `/api/brain`, `/api/brain/memories/{}`, `/api/brain/projects/{}`, `/api/brain/projects/{}/memories`, `/api/brain/projects/{}/reindex` |  |
-| `pages/Chat.tsx` | 454 | Turn, useAnswerStream, SessionQuestions, ChatPage | `/api/chats`, `/api/chats/{}`, `/api/chats/{}/messages`, `/api/runs/{}/approvals/{}`, `/api/runs/{}/cancel`, `/api/runs/{}/questions` +1 |  |
+| `pages/Chat.tsx` | 454 | Turn, useAnswerStream, SessionQuestions, ChatPage | `/api/chats`, `/api/chats/models`, `/api/chats/{}`, `/api/chats/{}/messages`, `/api/runs/{}/approvals/{}`, `/api/runs/{}/cancel` +2 |  |
 | `pages/clone/ComposePanel.tsx` | 98 | ComposePanel | `/api/clone/{}/compose` |  |
 | `pages/clone/DnaCard.tsx` | 68 | DnaCard |  |  |
 | `pages/clone/FromSite.tsx` | 104 | FromSite | `/api/clone`, `/api/clone/study`, `/api/clone/{}`, `/api/clone/{}/dna` |  |
@@ -41,7 +41,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `pages/Settings.tsx` | 589 | SettingsPage | `/api/brain`, `/api/doctor`, `/api/lmstudio/server/start`, `/api/models/installed` |  |
 | `pages/Teams.tsx` | 697 | TeamsPage | `/api/downloads`, `/api/runs`, `/api/specializations`, `/api/teams`, `/api/teams/plan`, `/api/teams/{}` |  |
 | `pages/ThreeD.tsx` | 196 | ThreeDPage | `/api/3d/gallery`, `/api/3d/gallery/{}`, `/api/3d/gallery/{}/file`, `/api/3d/gallery/{}/restore`, `/api/3d/gallery/{}/save`, `/api/3d/gallery/{}/web` +5 |  |
-| `pages/Videos.tsx` | 293 | VideosPage | `/api/images/engine/restart`, `/api/images/engine/start`, `/api/images/free`, `/api/images/upload`, `/api/videos/collections`, `/api/videos/collections/{}/entries/{}` +7 |  |
+| `pages/Videos.tsx` | 298 | VideosPage | `/api/images/engine/restart`, `/api/images/engine/start`, `/api/images/free`, `/api/images/upload`, `/api/videos/collections`, `/api/videos/collections/{}/entries/{}` +7 |  |
 | `pages/Wizard.tsx` | 174 | Wizard | `/api/scan` | scan.step |
 | `pages/Workflows.tsx` | 1277 | WorkflowsPage | `/api/models/context-advice`, `/api/runs`, `/api/tools`, `/api/workflows`, `/api/workflows/validate`, `/api/workflows/{}` +1 |  |
 
@@ -61,7 +61,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `components/images/ModelManager.tsx` | 291 | sizeLabel, ModelManager | `/api/images/models/{}/plan` |  |
 | `components/images/PictureInfo.tsx` | 33 | PictureInfo |  |  |
 | `components/images/planText.ts` | 68 | warningText, suggestionText, hintText |  |  |
-| `components/LayoutToRenderPanel.tsx` | 152 | LayoutToRenderPanel | `/api/images/upload`, `/api/videos/generate`, `/api/videos/jobs/{}/cancel`, `/api/videos/layout` |  |
+| `components/LayoutToRenderPanel.tsx` | 285 | LayoutToRenderPanel | `/api/images/upload`, `/api/videos/generate`, `/api/videos/jobs/{}/cancel`, `/api/videos/layout` |  |
 | `components/LiveGraph.tsx` | 257 | LiveGraph |  |  |
 | `components/Markdown.tsx` | 70 | Markdown |  |  |
 | `components/ModelOptions.tsx` | 59 | ModelOptions, CloudModelsLink |  |  |
@@ -70,11 +70,11 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `components/ModelThumbnail.tsx` | 42 | ModelThumbnail |  |  |
 | `components/PlacePicker.tsx` | 127 | Place, PlacePicker |  |  |
 | `components/RunComposer.tsx` | 370 | RunComposer | `/api/brain/lookup` |  |
-| `components/Shell.tsx` | 410 | Mark, Shell |  | 3d.job |
+| `components/Shell.tsx` | 412 | Mark, Shell |  | 3d.job |
 | `components/ThreeDLab.tsx` | 84 | ThreeDLab | `/api/3d/lab/action`, `/api/3d/lab/generate`, `/api/3d/lab/import`, `/api/3d/lab/splats`, `/api/3d/lab/splats/{}/file`, `/api/3d/lab/status` |  |
 | `components/ui.tsx` | 439 | cx, toneVar, Button, IconButton, Badge, FitBadge, StatusDot +25 |  |  |
 | `components/VideoCollections.tsx` | 147 | VideoCollections | `/api/videos/collections/{}/entries`, `/api/videos/collections/{}/entries/{}` |  |
-| `components/VideoJobProgress.tsx` | 38 | VideoJob, VideoJobProgress |  |  |
+| `components/VideoJobProgress.tsx` | 40 | VideoJob, VideoJobProgress |  |  |
 | `components/VideoPlayer.tsx` | 46 | VideoPlayer | `/api/videos/gallery` |  |
 | `components/VideoPrompts.tsx` | 95 | VideoPromptPair, SavedVideoPrompt, PromptText, VideoPromptTexts, SaveVideoPrompts, SavedVideoPrompts | `/api/videos/prompts`, `/api/videos/prompts/{}` |  |
 | `components/VideoUpscalePanel.tsx` | 95 | VideoUpscalePanel | `/api/videos/jobs/{}/cancel`, `/api/videos/upscale` |  |

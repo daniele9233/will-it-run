@@ -2,7 +2,7 @@
 
 # HTTP routes
 
-193 routes, all under the token guard of `api/server.py`. Handlers are plain functions: grep the name.
+194 routes, all under the token guard of `api/server.py`. Handlers are plain functions: grep the name.
 
 One card per routes file:
 
@@ -14,6 +14,6 @@ One card per routes file:
 | `api/image_routes.py` | 31 | `api-image.md` |
 | `api/lab_routes.py` | 6 | `api-lab.md` |
 | `api/prompt_routes.py` | 5 | `api-prompt.md` |
-| `api/server.py` | 74 | `api-server.md` |
+| `api/server.py` | 75 | `api-server.md` |
 | `api/trellis_routes.py` | 13 | `api-trellis.md` |
 | `api/video_routes.py` | 26 | `api-video.md` |

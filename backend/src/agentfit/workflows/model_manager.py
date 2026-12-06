@@ -63,8 +63,10 @@ from typing import Any, Protocol
 from pydantic import BaseModel, Field
 
 from agentfit.cloud.providers import is_cloud, label_of
+from agentfit.i18n import tr
 from agentfit.lmstudio.models import LoadedInstance
 from agentfit.runtime import ModelRuntime
+from agentfit.strata import KEY as STRATA_KEY
 from agentfit.workflows.dsl import LoadingPolicy, ModelSlot
 
 EmitFn = Callable[[str, dict[str, Any]], None]
@@ -857,6 +859,13 @@ class ModelManager:
         need = max(0, need_context or 0)
         if is_cloud(slot.model_key):
             return self._cloud_lease(slot, slot_id)
+        if slot.model_key == STRATA_KEY:
+            strata = getattr(self.runtime, "strata", None)
+            installed = strata.installed() if strata is not None else None
+            if installed is None or installed.max_context_length is None:
+                raise ModelLoadError(tr("The local Qwen4 Strata files are missing."))
+            # The worker allocates its own GPU memory when inference starts.
+            return Lease(STRATA_KEY, STRATA_KEY, installed.max_context_length, slot_id)
         with self._lock:
             loaded = self._loaded_now()
             self._watch_spill(slot, loaded)

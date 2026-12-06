@@ -24,6 +24,7 @@ Image generation and editing through ComfyUI.
 | `imagegen/keyframes.py` | 36 | Where each keyframe picture lands on a video's timeline, shared by the keyframe video models. | default_times(), frame_indices(), anchor_sentence() |  |
 | `imagegen/lab.py` | 189 | Additional 3D engines and companion studios, preserving the existing TRELLIS gallery. | **LabRequest**, **ThreeDLab**, validate_embedded_glb() | test_3d_lab.py |
 | `imagegen/lab_worker.py` | 273 | WSL-only launcher for additional 3D engines. | run(), ready(), checkout(), install(), launch(), managed_process(), stop(), generate(), main() |  |
+| `imagegen/layout_automation.py` | 145 | Prepare Blender layouts and generate image guides in the local ComfyUI queue. | reference_frames(), blender_layout(), generate_references() | test_video_layout.py |
 | `imagegen/ltx25.py` | 129 | LTX-2.5 text and keyframe workflows on native ComfyUI nodes. | assets(), prompt(), strength(), workflow() | test_video.py, test_video_layout.py, test_video_setup.py |
 | `imagegen/ltx25_layout.py` | 121 | LTX-2.5 22B IC-LoRA Layout to Render on native ComfyUI nodes. | adapter_assets(), assets(), snap_frames(), workflow() | test_video.py, test_video_layout.py |
 | `imagegen/minimax_h3.py` | 141 | MiniMax H3 FL2VA text and keyframe workflows on native ComfyUI nodes. | assets(), structured_prompt(), add_conditioning(), workflow() | test_video.py, test_video_setup.py |
@@ -32,11 +33,11 @@ Image generation and editing through ComfyUI.
 | `imagegen/relayvsr.py` | 87 | Native ComfyUI RelayVSR contracts and verified weights; no GPU imports in the core. | **RelayVSRSetup**, assets(), requirements(), workflow() | test_relayvsr.py |
 | `imagegen/service.py` | 629 | The image studio: queue a ComfyUI workflow, watch it, keep the result. | **StudioError**, **GenerationRequest**, **ImageStudio** | test_imagegen.py |
 | `imagegen/templates.py` | 229 | Workflow templates: a ComfyUI graph with holes, loaded from JSON. | **TemplateError**, **Template**, templates(), by_key(), for_family(), bind(), apply_loras() | test_imagegen.py |
-| `imagegen/trellis.py` | 406 | Local image-to-3D jobs, isolated from the core and ComfyUI in WSL2. | **TrellisRequest**, **WebExportRequest**, **TrellisStudio**, validate_glb() | test_3d_lab.py, test_hi3d.py, test_trellis.py |
+| `imagegen/trellis.py` | 423 | Local image-to-3D jobs, isolated from the core and ComfyUI in WSL2. | **TrellisRequest**, **WebExportRequest**, **TrellisStudio**, validate_glb() | test_3d_lab.py, test_hi3d.py, test_trellis.py |
 | `imagegen/trellis_blender.py` | 185 | Blender background script: decimation, high-to-low PBR/normal bake, Draco/WebP. | progress(), main() |  |
 | `imagegen/trellis_web_worker.py` | 81 | Isolated Blender web export runner; executed in WSL, never in the core. | progress(), prepare(), main() |  |
 | `imagegen/trellis_worker.py` | 285 | Executed by the isolated TRELLIS.2 runtime, never imported by the core. | progress(), configure_pipeline(), asset_path(), configure_export(), prepare(), prepare_asset(), main() | test_trellis.py |
-| `imagegen/video.py` | 506 | Local video studio (MiniMax H3 FL2VA, LTX-2.5), sharing the Images engine and keeping MP4s in app data. | **VideoRequest**, **VideoStudio**, workflow(), check_request() | test_relayvsr.py, test_video.py, test_video_collections.py +3 |
+| `imagegen/video.py` | 561 | Local video studio (MiniMax H3 FL2VA, LTX-2.5), sharing the Images engine and keeping MP4s in app data. | **VideoRequest**, **VideoStudio**, workflow(), check_request() | test_relayvsr.py, test_video.py, test_video_collections.py +3 |
 | `imagegen/video_catalog.py` | 93 | Explicit local video profiles; the selected quantizations never change silently. | **VideoProfile**, profile(), assets() | test_video.py, test_video_finish.py, test_video_layout.py +1 |
 | `imagegen/video_collections.py` | 130 | Prompt collections: finished videos kept with every prompt and setting that made them. | **CollectionKeyframe**, **CollectionEntry**, **VideoCollection**, **VideoCollectionStore** | test_video_collections.py |
 | `imagegen/video_finish.py` | 133 | Local hero-video finishing: motion interpolation, Lanczos scaling and verified MP4s. | **VideoCancelled**, tools(), probe(), finish() | test_relayvsr.py, test_video.py, test_video_finish.py |

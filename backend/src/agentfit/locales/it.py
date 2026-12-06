@@ -5,6 +5,10 @@ Placeholders, including their format specs (``{gb:.1f}``), must match the key ex
 """
 
 MESSAGES: dict[str, str] = {
+    "The local Qwen4 Strata files are missing.": "Mancano i file locali di Qwen4 Strata.",
+    "Qwen4 Strata is available for text chat.": "Qwen4 Strata è disponibile per la chat testuale.",
+    "The Qwen4 prompt exceeds its 524,288-token context.": "Il prompt supera la finestra di 524.288 token di Qwen4.",
+    "Qwen4 Strata did not return an answer.": "Qwen4 Strata non ha restituito una risposta.",
     "Not enough space in {path}. Free: {free:.1f} GB; required: {required:.1f} GB including a {reserve:.1f} GB reserve.": "Spazio insufficiente in {path}. Liberi: {free:.1f} GB; necessari: {required:.1f} GB, inclusa una riserva di {reserve:.1f} GB.",
     "Could not check the local 3D setup through WSL.": "Impossibile verificare la configurazione 3D locale tramite WSL.",
     "Could not check local Hi3D setup.": "Impossibile verificare la configurazione locale di Hi3D.",
@@ -564,6 +568,14 @@ MESSAGES.update({
     'Hugging Face refused {file}: accept its conditions on {page} with the account you signed in with, then start the download again.': "Hugging Face ha rifiutato {file}: accetta le condizioni su {page} con l'account con cui hai effettuato l'accesso, poi riavvia il download.",
     'The layout video could not be read.': 'Il video di layout non è leggibile.',
     'Choose a layout video of at most 300 MB.': 'Scegli un video di layout di al massimo 300 MB.',
+    'Choose an absolute .blend file and enable automatic references.': 'Scegli un file .blend con percorso assoluto e abilita i riferimenti automatici.',
+    'Choose automatic references or manually uploaded pictures.': 'Scegli i riferimenti automatici oppure carica le immagini a mano.',
+    'The Blender project could not be found.': 'Il progetto Blender non è stato trovato.',
+    'Blender was not found. Open Blender and export a blockout MP4, or set WILLITRUN_BLENDER.': 'Blender non è stato trovato. Esporta un blockout MP4 da Blender oppure imposta WILLITRUN_BLENDER.',
+    'Blender did not render all requested layout frames.': 'Blender non ha renderizzato tutti i fotogrammi richiesti.',
+    'Automatic references need a ready Qwen-Image 2.1 model in Images.': 'I riferimenti automatici richiedono un modello Qwen-Image 2.1 pronto in Immagini.',
+    'Could not extract layout frame {frame}.': 'Impossibile estrarre il fotogramma {frame} del layout.',
+    'The image model did not return a reference for frame {frame}.': 'Il modello immagine non ha restituito un riferimento per il fotogramma {frame}.',
     "This video model generates at most {side} pixels on a side.": "Questo modello video genera al massimo {side} pixel per lato.",
     "ComfyUI is running on another machine ({url}) and cannot be restarted from here.": "ComfyUI è in esecuzione su un'altra macchina ({url}) e non può essere riavviato da qui.",
     "ComfyUI is running a job started elsewhere. Wait for it to finish before restarting.": "ComfyUI sta eseguendo un'attività avviata altrove. Attendi che termini prima di riavviarlo.",

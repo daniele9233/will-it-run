@@ -39,6 +39,7 @@ from agentfit.lmstudio import LMStudioRuntime
 from agentfit.lmstudio.models import InstalledModel, LMStudioInstall
 from agentfit.logging_setup import configure_logging, get_logger, log_event
 from agentfit.runtime import RuntimeUnavailable
+from agentfit.strata import StrataChat, is_ple_table
 from agentfit.teams.builder import TeamBuilder
 from agentfit.workflows.dsl import ModelSlot
 from agentfit.workflows.model_manager import GatewayOptions, ModelManager, nvidia_vram_probe
@@ -76,6 +77,7 @@ class AppServices:
         self._images: ImageStudio | None = None
         self._trellis: TrellisStudio | None = None
         self.cloud = CloudService(self.db, max_context=lambda: self.settings.cloud.max_context)
+        self.strata = StrataChat()
         self.catalog = CatalogService(self.db, self.settings)
         self.workflows = WorkflowStore(self.db)
 
@@ -134,7 +136,7 @@ class AppServices:
     @property
     def models_runtime(self) -> HybridRuntime:
         """What runs call: LM Studio for local models, the provider's API for ``cloud:`` ones."""
-        return HybridRuntime(self.runtime, self.cloud)
+        return HybridRuntime(self.runtime, self.cloud, strata=self.strata)
 
     def lmstudio_status(self, *, deep: bool = False) -> LMStudioInstall:
         return self.runtime.status(deep=deep)
@@ -148,6 +150,11 @@ class AppServices:
             return [InstalledModel.model_validate(m) for m in cached]
         self.db.kv_set("lmstudio", "installed", [m.model_dump(mode="json") for m in models])
         return models
+
+    def chat_models(self) -> list[InstalledModel]:
+        models = [model for model in self.installed_models() if not is_ple_table(model)]
+        native = self.strata.installed()
+        return [native, *models] if native is not None else models
 
     # -- engines ------------------------------------------------------------
     @property

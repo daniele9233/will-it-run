@@ -11,6 +11,7 @@ backend/dist/
 # Node / Tauri
 node_modules/
 desktop/dist/
+/desktop/public/layouts/fpv-skyscrapers/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/src-tauri/resources/willitrun-core/

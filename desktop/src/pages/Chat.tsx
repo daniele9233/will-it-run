@@ -380,7 +380,7 @@ export function ChatPage() {
   const chats = useLoad(() => api.get<{ chats: ChatInfo[] }>("/api/chats"));
   useInterval(chats.reload, 5000);
   // Local models, then the cloud ones that have a key (Settings > Cloud models), spelled like local ones.
-  const { installed, all: models, providers } = useModelChoices();
+  const { installed, all: models, providers } = useModelChoices("/api/chats/models");
   const list = chats.data?.chats ?? [];
 
   const remove = (id: string) => {

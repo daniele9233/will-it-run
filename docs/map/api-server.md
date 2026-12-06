@@ -4,7 +4,7 @@
 
 All under the token guard of `api/server.py`; the other files are listed in `api.md`.
 
-## `api/server.py` (74)
+## `api/server.py` (75)
 
 | Method | Path | Handler | What it does |
 |---|---|---|---|
@@ -23,6 +23,7 @@ All under the token guard of `api/server.py`; the other files are listed in `api
 | POST | `/api/brain/projects/{project_id}/reindex` | `brain_reindex` | Give a vector to every memory that has none for the embedding model in use. |
 | GET | `/api/chats` | `chats_list` |  |
 | POST | `/api/chats` | `chats_start` |  |
+| GET | `/api/chats/models` | `chats_models` |  |
 | DELETE | `/api/chats/{chat_id}` | `chats_delete` |  |
 | GET | `/api/chats/{chat_id}` | `chats_get` |  |
 | POST | `/api/chats/{chat_id}/messages` | `chats_message` |  |

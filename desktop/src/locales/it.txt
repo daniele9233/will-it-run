@@ -2285,6 +2285,24 @@ First frame ||| Primo fotogramma
 Last frame ||| Ultimo fotogramma
 Copy video prompt ||| Copia prompt video
 Prompt copied. ||| Prompt copiato.
+Blender prompt for your LLM ||| Prompt Blender per il tuo LLM
+Shot brief ||| Descrizione dell'inquadratura
+[Describe the subject, camera movement, atmosphere and duration.] ||| [Descrivi il soggetto, il movimento di camera, l'atmosfera e la durata.]
+Build one continuous shot with a single animated camera. Define its trajectory, lens and timing in Blender. Use 24 FPS and the aspect ratio requested in the brief. ||| Costruisci un piano sequenza con una sola camera animata. Definisci traiettoria, lente e timing in Blender. Usa 24 FPS e le proporzioni richieste nella descrizione.
+Prepare a readable blockout and a beauty view from the same camera, with identical frame numbers and framing. Use clear silhouettes and flat colors without motion blur or depth of field in the blockout. Add materials and lighting in the beauty view. ||| Prepara una vista blockout leggibile e una vista beauty dalla stessa camera, con identici frame e inquadratura. Nel blockout usa silhouette chiare e colori piatti, senza motion blur né profondità di campo. Nella vista beauty aggiungi materiali e illuminazione.
+Check close passes, occlusions and contacts. Use the same timeline for the camera, moving objects and any speed changes. Mark key events and bake simulations when needed. ||| Controlla i passaggi ravvicinati, le occlusioni e i contatti. Usa la stessa timeline per la camera, gli oggetti in movimento e i cambi di velocità. Segna gli eventi chiave e fai il bake delle simulazioni quando necessario.
+Save the .blend with its required assets. Export the blockout as a 24 FPS MP4 and the first beauty frame as a PNG from that exact layout frame. Keep the same crop and aspect ratio. ||| Salva il .blend con gli asset necessari. Esporta il blockout in MP4 a 24 FPS e il primo frame beauty in PNG dallo stesso identico frame del layout. Mantieni lo stesso ritaglio e le stesse proporzioni.
+Prompt ready to copy ||| Prompt pronto da copiare
+Copy Blender prompt ||| Copia prompt Blender
+Choose a Blender project ||| Scegli un progetto Blender
+Photorealistic references ||| Riferimenti fotorealistici
+Upload references manually ||| Carica i riferimenti manualmente
+Automatic: first frame ||| Automatico · primo fotogramma
+Automatic: first and last frames ||| Automatico · primo e ultimo fotogramma
+Automatic: first, middle and last frames ||| Automatico · inizio, metà e fine
+Qwen-Image 2.1 edits frames from the layout using the description below. Will It Run feeds them to LTX automatically. ||| Qwen-Image 2.1 modifica i fotogrammi del layout usando la descrizione qui sotto. Will It Run li passa automaticamente a LTX.
+Rendering the Blender blockout. ||| Rendering del blockout Blender.
+Generating photographic references. ||| Generazione dei riferimenti fotografici.
 3. Import and extract 150 frames ||| 3. Importa ed estrai 150 frame
 Download the MP4 from Flow and choose it here. The ZIP includes 150 WebP frames and a manifest for a scroll-linked canvas, up to 1280 × 720. ||| Scarica il file MP4 da Flow e selezionalo qui. Lo ZIP contiene 150 frame WebP e un manifesto per un canvas controllato dallo scroll, fino a 1280 × 720.
 Downloaded MP4 path ||| Percorso del file MP4 scaricato
@@ -2591,3 +2609,8 @@ Render the layout ||| Renderizza il layout
 The model uses frames on an 8k+1 grid: the last {count} layout frames are left out ({usable} of {frames}). ||| Il modello usa frame su una griglia 8k+1: gli ultimi {count} frame del layout vengono esclusi ({usable} su {frames}).
 LTX 2.5 — Layout to Render: video-to-video. A grey layout animation from Blender or another 3D tool sets the camera and the objects; a Look Still sets the look. It uses the LTX-2.5 files already installed plus the Layout to Render adapter. ||| LTX 2.5 — Layout to Render: da video a video. Un'animazione di layout grigia da Blender o da un altro programma 3D stabilisce camera e oggetti; un Look Still stabilisce l'aspetto. Usa i file LTX-2.5 già installati più l'adapter Layout to Render.
 Gated: accept its conditions on {page} with your Hugging Face account and sign in on this PC with hf auth login. ||| Protetto: accetta le condizioni su {page} con il tuo account Hugging Face e accedi su questo PC con hf auth login.
+App version {version} ||| Versione {version}
+Could not load the FPV sample. ||| Impossibile caricare l’esempio FPV.
+FPV skyscraper flight ||| Volo FPV tra i grattacieli
+9 s · 24 FPS · 3 matched reference frames ||| 9 s · 24 FPS · 3 fotogrammi di riferimento abbinati
+Download Blender project ||| Scarica il progetto Blender

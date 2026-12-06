@@ -525,6 +525,8 @@ class ModelManager:
         if slot.model_key in self._shrink or (slot.wide_model_key or "") in self._shrink:
             return None  # it overflows: reload it smaller instead of using it as it is
         cap = self._cap(slot)
+        if slot.prefer_requested_context and slot.model_key in loaded and have(slot.model_key, cap) > cap:
+            return None
         main_cap = min(self._ceiling.get(slot.model_key, cap), cap)
         wide_key = slot.wide_model_key or ""
         wants_wide = bool(wide_key) and need > main_cap
@@ -857,6 +859,8 @@ class ModelManager:
         """
         slot = self._slot(slot_id)
         need = max(0, need_context or 0)
+        if slot.prefer_requested_context:
+            need = max(need, slot.context_length)
         if is_cloud(slot.model_key):
             return self._cloud_lease(slot, slot_id)
         if slot.model_key == STRATA_KEY:
@@ -865,7 +869,8 @@ class ModelManager:
             if installed is None or installed.max_context_length is None:
                 raise ModelLoadError(tr("The local Qwen4 Strata files are missing."))
             # The worker allocates its own GPU memory when inference starts.
-            return Lease(STRATA_KEY, STRATA_KEY, installed.max_context_length, slot_id)
+            context = min(slot.context_length, installed.max_context_length)
+            return Lease(STRATA_KEY, STRATA_KEY, context, slot_id)
         with self._lock:
             loaded = self._loaded_now()
             self._watch_spill(slot, loaded)

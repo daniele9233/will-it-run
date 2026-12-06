@@ -2614,3 +2614,26 @@ Could not load the FPV sample. ||| Impossibile caricare l’esempio FPV.
 FPV skyscraper flight ||| Volo FPV tra i grattacieli
 9 s · 24 FPS · 3 matched reference frames ||| 9 s · 24 FPS · 3 fotogrammi di riferimento abbinati
 Download Blender project ||| Scarica il progetto Blender
+Attach images ||| Allega immagini
+Attach up to four PNG or JPEG images, each at most 5 MB. ||| Allega fino a quattro immagini PNG o JPEG da massimo 5 MB ciascuna.
+Context limit unavailable ||| Limite di contesto non disponibile
+Context usage ||| Utilizzo del contesto
+Loaded context window ||| Finestra di contesto caricata
+Context window used ||| Finestra di contesto utilizzata
+Model maximum context ||| Contesto massimo del modello
+Input tokens ||| Token in ingresso
+Output tokens ||| Token in uscita
+Tokens available ||| Token disponibili
+Draft tokens (estimated) ||| Token della bozza (stima)
+Current model call ||| Chiamata in corso
+Last model call ||| Ultima chiamata al modello
+Estimated token usage ||| Utilizzo stimato
+Token usage reported by the runtime ||| Utilizzo riportato dal runtime
+Applies to the next message. ||| Si applica al prossimo messaggio.
+Context window ||| Finestra di contesto
+Blender ||| Blender
+Use Blender automatically when the request needs it ||| Usa Blender automaticamente quando la richiesta lo richiede
+Blender could not be found on this PC. ||| Blender non è stato trovato su questo PC.
+Open scene ||| Apri scena
+Could not open Blender ||| Impossibile aprire Blender
+Reference size for the memory and compatibility estimates in Models. Set a chat's context in Chat. ||| Valore di riferimento per le stime di memoria e compatibilità in Modelli. La finestra della conversazione si sceglie in Chat.

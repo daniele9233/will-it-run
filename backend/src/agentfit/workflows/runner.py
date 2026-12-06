@@ -266,6 +266,8 @@ class RunManager:
         approval: str = "ask",
         keep_models: bool = False,
         read_roots: list[str] | None = None,
+        blender_enabled: bool = False,
+        images: tuple[str, ...] = (),
     ) -> RunRecord:
         """Start a run.
 
@@ -311,7 +313,7 @@ class RunManager:
                 # What the run does is what its project will remember of it.
                 memory.observe(event_type, payload)
 
-        tool_ctx = tools.ToolContext(workspace=workspace_path, protect_existing=protect_existing,
+        tool_ctx = tools.ToolContext(workspace=workspace_path, protect_existing=protect_existing, blender_enabled=blender_enabled,
                                      read_roots=[Path(r) for r in read_roots or [] if r and Path(r).exists()])
         ctx = RunContext(
             run_id=run_id,
@@ -329,6 +331,7 @@ class RunManager:
             evidence_dir=evidence_path,
             emit_live=lambda event_type, payload: self._emit_live(run_id, event_type, payload),
             brain=memory,
+            images=images,
         )
         tool_ctx.cancelled = ctx.cancelled.is_set
         tool_ctx.complete = slot_completion(ctx)

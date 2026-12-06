@@ -20,6 +20,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from agentfit import blender_mcp
+
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 MAX_OUTPUT = 12_000
 
@@ -56,6 +58,7 @@ class ToolContext:
     progress: Callable[[dict[str, Any]], None] | None = None
     # Folders outside the workspace that read_file and list_dir may read, never write: an investigation's target.
     read_roots: list[Path] = field(default_factory=list)
+    blender_enabled: bool = False
 
 
 @dataclass
@@ -446,6 +449,15 @@ def _obj(properties: dict[str, Any], required: list[str] | None = None) -> dict[
 _S = {"type": "string"}
 _I = {"type": "integer"}
 
+def _blender_tool(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> str:
+    if not ctx.blender_enabled:
+        raise ToolError("Enable Blender in the chat to use this tool.")
+    try:
+        return blender_mcp.call(ctx.workspace, name, arguments, ctx.cancelled or (lambda: False), ctx.timeout)
+    except blender_mcp.BlenderError as exc:
+        raise ToolError(str(exc)) from exc
+
+
 TOOLS: dict[str, ToolSpec] = {
     spec.name: spec
     for spec in [
@@ -468,6 +480,14 @@ TOOLS: dict[str, ToolSpec] = {
             _obj({"path": _S, "old": _S, "new": _S, "all": {"type": "boolean"}}, ["path", "old", "new"]), _edit_file, Risk.MEDIUM,
         ),
         ToolSpec("delete_file", "Delete Files", "Delete a file in the workspace.", _obj({"path": _S}), _delete_file, Risk.HIGH),
+        ToolSpec(
+            blender_mcp.SCENE_INFO, "Blender scene", "Read the objects, camera and timeline of the Blender scene for this chat.",
+            _obj({}, []), lambda ctx, args: _blender_tool(ctx, blender_mcp.SCENE_INFO, args), group="Blender",
+        ),
+        ToolSpec(
+            blender_mcp.EXECUTE, "Blender Python", "Execute Blender Python (bpy) and save Scene.blend. Supply the entire script as code, without Markdown fences.",
+            _obj({"code": _S}), lambda ctx, args: _blender_tool(ctx, blender_mcp.EXECUTE, args), Risk.HIGH, group="Blender",
+        ),
         ToolSpec("run_python", "Python", "Run a Python snippet in the workspace and return its output.", _obj({"code": _S}), _run_python, Risk.MEDIUM, group="Execution"),
         ToolSpec(
             "run_tests", "Test Runner",

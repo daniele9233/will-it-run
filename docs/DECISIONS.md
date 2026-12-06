@@ -1,5 +1,39 @@
 # Decisions
 
+## Qwen4 in Chat, Blender and Arena
+
+Qwen4 Compact accepts image attachments when the local Strata engine advertises vision and the
+matching Vision component is installed. Chat passes PNG or JPEG attachments to the current run
+and they stay available through its Blender tool calls. The Strata worker gives request-local
+image files to the native CPU reader, leaving the GPU for the language model. Earlier turns
+are represented by their text transcript.
+
+Strata uses the installed Qwen4 template and tool-call parser. The regular chat workflow receives structured calls,
+so file tools write into the connected workspace and events and approvals follow the same path as other models.
+Chat enables the bundled Blender MCP tools when Qwen4 Compact and Blender are available. The tool opens the
+workspace's `Scene.blend` with auto-execution disabled, or starts an empty scene. Successful changes are saved first
+to a temporary file and then replace `Scene.blend`. Blender Python goes through the high-risk approval flow. The
+chat can open the saved scene in Blender. `WILLITRUN_BLENDER` overrides executable discovery for both Chat and Video.
+
+Arena discovers the runnable Compact model just like Chat and uses the fixed context leased for the challenge.
+The PLE table is hidden from both lists. Earlier Arena runs retain the model that was selected when they were created.
+The model picker reports all loaded instances, including embedding models, so the existing unload consent is visible
+whenever the runner requires it.
+
+## Context usage in single chat
+
+The chat shows the context window granted for the current model call and the
+tokens in that call. During generation the counts are estimates. Runtime usage
+replaces them when the model reports it. Each tool round begins a new model call,
+so adding token usage across rounds would overstate how full a single context
+window is. The draft count is shown separately.
+
+Single chat can request a context window per turn. Qwen4 Compact defaults to
+512K and offers automatic 128K, 256K and 512K based on the tokenized prompt
+and output budget. LM Studio loads toward the requested size within its model
+and memory limits. The default context length in Settings remains the input
+for catalog fit estimates.
+
 ## 0.4.13 — Qwen4 Compact in Chat
 
 Chat replaces the PLE table entry with the installed Qwen4 Compact Strata model.

@@ -176,6 +176,7 @@ class RunContext:
     emit_live: EmitFn | None = None
     # The run's view of its project's permanent memory (``agentfit.brain.BrainSession``). None: no memory.
     brain: Any = None
+    images: tuple[str, ...] = ()
 
     def check_cancelled(self) -> None:
         if self.cancelled.is_set():
@@ -371,7 +372,7 @@ def _render_evidence(documents: list[dict[str, Any]], limit: int) -> str:
 
 def build_messages(
     agent: AgentDef, state: WorkflowState, definition: WorkflowDef, context_tokens: int | None = None,
-    *, memory: str = "", memory_guide: str = "",
+    *, memory: str = "", memory_guide: str = "", images: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     """Build the prompt for the context the model is actually loaded with.
 
@@ -436,9 +437,13 @@ def build_messages(
     ]
     if comments:
         sections.append("## Human feedback\n" + "\n".join(comments))
+    task_content: str | list[dict[str, Any]] = "\n\n".join(sections)
+    if images:
+        task_content = [{"type": "text", "text": task_content},
+                        *({"type": "image_url", "image_url": {"url": image}} for image in images)]
     return [
         {"role": "system", "content": render_system_prompt(agent, memory_guide, tool_budget(agent, state))},
-        {"role": "user", "content": "\n\n".join(sections)},
+        {"role": "user", "content": task_content},
     ]
 
 
@@ -598,7 +603,9 @@ def output_budget(ctx: RunContext, agent: AgentDef, messages: list[dict[str, Any
 
 def _message_chars(message: dict[str, Any]) -> int:
     calls = message.get("tool_calls")
-    return len(str(message.get("content") or "")) + (len(json.dumps(calls)) if calls else 0)
+    content = message.get("content") or ""
+    chars = sum(len(part.get("text", "")) for part in content) if isinstance(content, list) else len(str(content))
+    return chars + (len(json.dumps(calls)) if calls else 0)
 
 
 # An argument of an earlier tool call longer than this is replaced by its opening when room is short.
@@ -741,6 +748,8 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
         if lease.model_key == STRATA_KEY:
             # Strata counts the actual prompt tokens, including its chat template.
             kwargs.setdefault("max_tokens", MAX_OUTPUT_TOKENS)
+            kwargs["context_length"] = lease.context_length
+            kwargs["auto_context"] = bool(slot and slot.auto_tune)
             kwargs["check_cancelled"] = ctx.check_cancelled
         else:
             removed = fit_messages(progress.messages, lease.context_length, tool_chars, progress.chars_per_token)
@@ -749,6 +758,25 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
             kwargs.setdefault("max_tokens", output_budget(ctx, agent, progress.messages, tool_chars))
         progress.budget = int(kwargs["max_tokens"])
         prompt_chars = sum(_message_chars(m) for m in progress.messages) + tool_chars
+        if ctx.definition.workflow.category == "chat":
+            estimate = {
+                "model_key": lease.model_key,
+                "context_length": lease.context_length,
+                "input_tokens": round(prompt_chars / progress.chars_per_token),
+                "output_tokens": None,
+                "estimated": True,
+            }
+            if lease.model_key == STRATA_KEY:
+                def report_context(context_length: int, input_tokens: int) -> None:
+                    progress.context_length = context_length
+                    estimate.update(context_length=context_length, input_tokens=input_tokens)
+                    ctx.emit("node.context", dict(estimate))
+
+                kwargs["on_context"] = report_context
+            else:
+                ctx.emit("node.context", estimate)
+        else:
+            estimate = None
         live: LiveText | None = None
         if getattr(ctx.runtime, "supports_streaming", False) and ctx.emit_live is not None:
             live = LiveText(ctx, agent)
@@ -767,6 +795,14 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
         finally:
             if live is not None:
                 live.flush()
+    if estimate is not None:
+        usage = response.get("usage") or {}
+        input_tokens = usage.get("prompt_tokens")
+        output_tokens = usage.get("completion_tokens")
+        if isinstance(input_tokens, int) and input_tokens > 0 and isinstance(output_tokens, int) and output_tokens >= 0:
+            ctx.emit("node.context", {
+                **estimate, "input_tokens": input_tokens, "output_tokens": output_tokens, "estimated": False,
+            })
     _usage(progress, response, time.perf_counter() - started, prompt_chars)
     return response
 
@@ -1349,7 +1385,8 @@ def run_agent(ctx: RunContext, agent: AgentDef, state: WorkflowState) -> dict[st
                 read["project_memory"] = checks.digest(memory)
                 ctx.emit("memory.recalled", {"node": agent.id, "role": agent.role, "items": recalled, "characters": len(memory), "sha256": read["project_memory"]})
         progress = AgentProgress(
-            messages=build_messages(agent, state, ctx.definition, lease.context_length, memory=memory, memory_guide=guide),
+            messages=build_messages(agent, state, ctx.definition, lease.context_length, memory=memory, memory_guide=guide,
+                                    images=ctx.images),
             instance_id=lease.instance_id,
             context_length=lease.context_length,
             # Later calls of this agent need the context its prompt was built for, no more.

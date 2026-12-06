@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentfit"
-version = "0.4.13"
+version = "0.4.14"
 description = "Windows local AI model manager, hardware analyzer and LangGraph AI-team builder"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -20,6 +20,7 @@ dependencies = [
     "psutil>=6.0",
     "langgraph>=0.2.60",
     "langgraph-checkpoint-sqlite>=2.0",
+    "mcp>=2.3,<3",
     # Claude through the official SDK (cloud models, see agentfit/cloud).
     "anthropic>=1.13",
     # OpenTelemetry 1.46.0 breaks FastAPI's native request logging.
@@ -35,10 +36,9 @@ dev = [
     "pyinstaller>=6.11",
     # Architecture contracts (backend/.importlinter) and the MCP server of the project memory are tested.
     "import-linter>=2.0",
-    "mcp>=1.2",
 ]
-# The project's memory as a Model Context Protocol server: `willitrun memory mcp`.
-mcp = ["mcp>=1.2"]
+# Keep the existing install extra for the project's MCP memory command.
+mcp = []
 
 [project.scripts]
 willitrun = "agentfit.cli:app"

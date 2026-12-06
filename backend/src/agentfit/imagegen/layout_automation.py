@@ -1,13 +1,12 @@
 """Prepare Blender layouts and generate image guides in the local ComfyUI queue."""
 from __future__ import annotations
 
-import os
-import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from agentfit.blender import find_executable
 from agentfit.i18n import tr
 from agentfit.imagegen import templates, video_finish
 from agentfit.imagegen.comfy import produced_images
@@ -59,17 +58,14 @@ def reference_frames(frames: int, count: int) -> list[int]:
 
 def blender_layout(source: Path, width: int, height: int, frames: int, directory: Path,
                    cancelled: Callable[[], bool]) -> Path:
-    app = (os.environ.get("WILLITRUN_BLENDER") or shutil.which("blender")
-           or next((str(path) for path in (Path(r"D:\programms\Blender\blender.exe"),
-                                          *Path(r"C:\Program Files\Blender Foundation").glob("*/blender.exe"))
-                    if path.is_file()), None))
+    app = find_executable()
     if not app:
         raise ValueError(tr("Blender was not found. Open Blender and export a blockout MP4, or set WILLITRUN_BLENDER."))
     ffmpeg = video_finish.tools().get("ffmpeg")
     if not ffmpeg:
         raise ValueError(tr("Reading a layout video needs local FFmpeg and FFprobe."))
     prefix = directory / "layout-"
-    video_finish._run([app, "--background", "--factory-startup", "--disable-autoexec", "--offline-mode",
+    video_finish._run([str(app), "--background", "--factory-startup", "--disable-autoexec", "--offline-mode",
                        str(source), "--python-exit-code", "1", "--python-expr", BLENDER_EXPORT,
                        "--", str(width), str(height), str(frames), str(prefix)], cancelled, directory)
     images = sorted(directory.glob("layout-*.png"))

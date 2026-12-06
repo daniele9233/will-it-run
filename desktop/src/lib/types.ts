@@ -670,6 +670,8 @@ export interface ChatInfo {
   title: string;
   /** LM Studio key of the model that answered last. */
   model_key: string;
+  context_length?: "auto" | number | null;
+  blender?: boolean;
   source: Record<string, unknown>;
   approval?: string;
   /** The folder the last message worked in: the user's, a copy of a repository, or its own. */
@@ -682,6 +684,11 @@ export interface ChatInfo {
 
 export interface ChatDetail extends Omit<ChatInfo, "turns"> {
   turns: ChatTurn[];
+  blender_has_scene?: boolean;
+}
+
+export interface ChatBlenderStatus {
+  available: boolean;
 }
 
 export interface RunEvent {

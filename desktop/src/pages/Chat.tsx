@@ -1,4 +1,4 @@
-import { FolderGit2, FolderOpen, MessageSquarePlus, Square, Trash2 } from "lucide-react";
+import { Box, ExternalLink, FolderGit2, FolderOpen, ImagePlus, MessageSquarePlus, Square, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CloudModelsLink, ModelOptions } from "../components/ModelOptions";
@@ -8,14 +8,20 @@ import { api } from "../lib/api";
 import { retryText, timeAgo } from "../lib/format";
 import { errorMessage, useBus, useInterval, useLoad } from "../lib/hooks";
 import { t } from "../lib/i18n";
-import { useModelChoices } from "../lib/models";
+import { isCloudKey, useModelChoices } from "../lib/models";
 import { repoName, sourceFromEvent, sourcePayload, type ApprovalMode, type RunSource } from "../lib/runSource";
 import { useApp } from "../lib/store";
-import type { ChatDetail, ChatInfo, ChatTurn, CloudProvider, InstalledModel, PendingApproval, RunEvent } from "../lib/types";
+import type { ChatBlenderStatus, ChatDetail, ChatInfo, ChatTurn, CloudProvider, InstalledModel, PendingApproval, RunEvent } from "../lib/types";
 import { ApprovalCard, LiveBlock, RecalledLine, SavedLine, SwitchLine, ToolCard, type LiveText } from "./Sessions";
 
 const TERMINAL = new Set(["completed", "failed", "rejected", "cancelled", "retry_limit", "no_route", "blocked"]);
 const MODEL_KEY = "agentfit.chat.model";
+const CONTEXT_WINDOWS = [32768, 65536, 131072, 262144, 524288];
+const STRATA_KEY = "qwen4-35b-a3b-strata";
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const tokenFormat = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+const percentFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+const fullTokenFormat = new Intl.NumberFormat();
 
 function rememberedModel(): string {
   try {
@@ -135,6 +141,7 @@ export function useAnswerStream(workingId: string | null, onEvent: (type: string
   useBus(workingId ? `run.${workingId}` : "run.none", (event) => {
     const data = event.data as { type?: string; payload?: Record<string, unknown> };
     if (data.type !== "node.stream") {
+      if (data.type === "node.context" && data.payload?.estimated === true) setStream(null);
       onEvent(data.type ?? "");
       return;
     }
@@ -154,6 +161,69 @@ export function useAnswerStream(workingId: string | null, onEvent: (type: string
   return stream;
 }
 
+function ChatContext({ model, turn, running, liveTokens, draft }: {
+  model: InstalledModel; turn?: ChatTurn; running: boolean; liveTokens: number; draft: string;
+}) {
+  const snapshot = turn?.events.findLast((event) => event.type === "node.context" && event.payload.model_key === model.model_key)?.payload;
+  const granted = typeof snapshot?.context_length === "number" && snapshot.context_length > 0
+    ? snapshot.context_length
+    : model.loaded_instances?.find((instance) => (instance.context_length ?? 0) > 0)?.context_length;
+  const limit = granted ?? model.max_context_length;
+  const input = typeof snapshot?.input_tokens === "number" ? snapshot.input_tokens : null;
+  const output = typeof snapshot?.output_tokens === "number" ? snapshot.output_tokens : running ? liveTokens : null;
+  const used = input === null ? null : input + (output ?? 0);
+  const ratio = limit && used !== null ? used / limit : null;
+  const fill = ratio === null ? 0 : Math.min(ratio * 100, 100);
+  const inputFill = limit && input !== null ? Math.min((100 * input) / limit, fill) : 0;
+  const estimated = snapshot?.estimated !== false;
+  const draftTokens = Math.ceil(draft.trim().length / 3.5);
+  const amount = (value: number | null | undefined) => value == null ? "—" : tokenFormat.format(value);
+  const fullAmount = (value: number | null | undefined) => value == null ? "—" : fullTokenFormat.format(value);
+
+  return (
+    <details className="mb-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs">
+      <summary className="cursor-pointer text-ink-2">
+        <span className="ml-1 font-medium text-ink">{t("Context")}</span>
+        <span className="float-right font-mono tabular-nums" title={limit ? fullAmount(limit) : undefined}>
+          {used !== null ? <>{estimated && "≈ "}{amount(used)} / </> : null}
+          {limit ? amount(limit) : t("Context limit unavailable")}
+          {ratio !== null && <> · {percentFormat.format(ratio)}</>}
+        </span>
+        {ratio !== null && (
+          <span
+            role="meter" aria-label={t("Context usage")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={fill}
+            className="mt-1 flex h-1 overflow-hidden rounded-full bg-raised"
+          >
+            <span className="bg-accent" style={{ width: `${inputFill}%` }} />
+            <span className="bg-ok" style={{ width: `${fill - inputFill}%` }} />
+          </span>
+        )}
+      </summary>
+      <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-ink-2">
+        <dt>{snapshot ? t("Context window used") : granted ? t("Loaded context window") : t("Model maximum context")}</dt>
+        <dd className="font-mono tabular-nums">{fullAmount(limit)}</dd>
+        {input !== null && (
+          <>
+            <dt>{t("Input tokens")}</dt><dd className="font-mono tabular-nums">{fullAmount(input)}</dd>
+            <dt>{t("Output tokens")}</dt><dd className="font-mono tabular-nums">{fullAmount(output)}</dd>
+            {limit && used !== null ? <>
+              <dt>{t("Tokens available")}</dt><dd className="font-mono tabular-nums">{fullAmount(Math.max(0, limit - used))}</dd>
+            </> : null}
+          </>
+        )}
+        {draftTokens > 0 && <>
+          <dt>{t("Draft tokens (estimated)")}</dt><dd className="font-mono tabular-nums">≈ {amount(draftTokens)}</dd>
+        </>}
+      </dl>
+      {snapshot && (
+        <p className="mt-2 text-ink-3">
+          {running ? t("Current model call") : t("Last model call")} · {estimated ? t("Estimated token usage") : t("Token usage reported by the runtime")}
+        </p>
+      )}
+    </details>
+  );
+}
+
 function ChatView({ chatId, models, providers, onChanged }: { chatId: string | null; models: InstalledModel[]; providers: CloudProvider[]; onChanged: () => void }) {
   const toast = useApp((s) => s.toast);
   const navigate = useApp((s) => s.navigate);
@@ -161,6 +231,11 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState(rememberedModel);
+  const [contextOverride, setContextOverride] = useState<{ modelKey: string; value: "auto" | number } | null>(null);
+  const [blenderOverride, setBlenderOverride] = useState<boolean | null>(null);
+  const [images, setImages] = useState<File[]>([]);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const blenderStatus = useLoad(() => api.get<ChatBlenderStatus>("/api/chats/blender"));
   const bottom = useRef<HTMLDivElement>(null);
 
   const refresh = () => {
@@ -191,12 +266,25 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
 
   // The model of this chat, else the one used last, else the first one there is.
   const chosen = models.find((m) => m.model_key === model) ?? models.find((m) => m.model_key === chat?.model_key) ?? models[0] ?? null;
+  const localModel = chosen && !isCloudKey(chosen.model_key) ? chosen : null;
+  const strata = localModel?.model_key === STRATA_KEY;
+  const acceptsImages = strata && localModel.vision;
+  const blenderAvailable = strata && blenderStatus.data?.available === true;
+  const blenderEnabled = blenderAvailable && (blenderOverride ?? chat?.blender ?? true);
+  const windows = CONTEXT_WINDOWS.filter((size) => !localModel?.max_context_length || size <= localModel.max_context_length);
+  const savedChoice = contextOverride?.modelKey === localModel?.model_key
+    ? contextOverride?.value
+    : chat?.model_key === localModel?.model_key ? chat?.context_length : undefined;
+  const defaultChoice = localModel?.model_key === STRATA_KEY ? 524288 : "auto";
+  const contextChoice = savedChoice === "auto" || (typeof savedChoice === "number" && windows.includes(savedChoice))
+    ? savedChoice : defaultChoice;
   useEffect(() => {
     if (chat?.model_key && models.some((m) => m.model_key === chat.model_key)) setModel(chat.model_key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat?.id]);
   const pickModel = (key: string) => {
     setModel(key);
+    setImages([]);
     try {
       window.localStorage.setItem(MODEL_KEY, key);
     } catch {
@@ -210,19 +298,43 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
     bottom.current?.scrollIntoView({ block: "end" });
   }, [count, written, working?.status]);
 
-  const send = (message: string, source: RunSource, approval: ApprovalMode) => {
+  const attachImages = (files: File[]) => {
+    if (files.length > 4 || files.some((file) => !["image/png", "image/jpeg"].includes(file.type) || file.size > MAX_IMAGE_BYTES)) {
+      toast({ tone: "bad", title: t("Attach up to four PNG or JPEG images, each at most 5 MB.") });
+      return;
+    }
+    if (files.length) setImages(files);
+  };
+
+  const send = async (message: string, source: RunSource, approval: ApprovalMode) => {
     if (!chosen) return;
     setBusy(true);
-    const body = { message, model_key: chosen.model_key, approval, queue: working !== null, ...sourcePayload(source) };
-    api
-      .post<{ chat: string; run?: string; queued?: boolean }>(chatId ? `/api/chats/${chatId}/messages` : "/api/chats", body)
-      .then((data) => {
-        onChanged();
-        if (!chatId) navigate("chat", { chat: data.chat });
-        else refresh();
-      })
-      .catch((err: unknown) => toast({ tone: "bad", title: t("Could not send the message"), body: errorMessage(err) }))
-      .finally(() => setBusy(false));
+    try {
+      const attachments = acceptsImages ? await Promise.all(images.map((file) => new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      }))) : [];
+      const data = await api.post<{ chat: string; run?: string; queued?: boolean }>(chatId ? `/api/chats/${chatId}/messages` : "/api/chats", {
+        message, model_key: chosen.model_key, approval, queue: working !== null, blender: blenderEnabled, ...sourcePayload(source),
+        ...(localModel ? { context_length: contextChoice } : {}),
+        ...(attachments.length ? { images: attachments } : {}),
+      });
+      setImages([]);
+      onChanged();
+      if (!chatId) navigate("chat", { chat: data.chat });
+      else refresh();
+    } catch (err) {
+      toast({ tone: "bad", title: t("Could not send the message"), body: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openScene = () => {
+    if (!chatId) return;
+    void api.post(`/api/chats/${chatId}/blender/open`, {}).catch((err: unknown) =>
+      toast({ tone: "bad", title: t("Could not open Blender"), body: errorMessage(err) }));
   };
   const stop = () => {
     if (workingId) void api.post(`/api/runs/${workingId}/cancel`).then(refresh);
@@ -253,13 +365,39 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
             </p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <label htmlFor="chat-model" className="text-xs text-ink-3">
             {t("Model")}
           </label>
           <Select id="chat-model" value={chosen?.model_key ?? ""} onChange={(event) => pickModel(event.target.value)} className="h-8 max-w-[340px] text-xs" disabled={models.length === 0}>
             <ModelOptions models={models} providers={providers} label={sizeLabel} />
           </Select>
+          {localModel && (
+            <label className="flex items-center gap-2 text-xs text-ink-3">
+              {t("Context window")}
+              <Select value={contextChoice} title={t("Applies to the next message.")} className="h-8 text-xs" onChange={(event) => {
+                const value = event.target.value;
+                setContextOverride({ modelKey: localModel.model_key, value: value === "auto" ? "auto" : Number(value) });
+              }}>
+                <option value="auto">{t("Automatic")}</option>
+                {windows.map((size) => <option key={size} value={size}>{size / 1024}K</option>)}
+              </Select>
+            </label>
+          )}
+          {strata && (
+            <Button size="sm" variant="ghost" aria-pressed={blenderEnabled} disabled={!blenderAvailable}
+              icon={<Box size={13} aria-hidden />}
+              title={blenderAvailable ? t("Use Blender automatically when the request needs it") : t("Blender could not be found on this PC.")}
+              className={cx(blenderEnabled && "bg-raised text-ok")}
+              onClick={() => setBlenderOverride(!blenderEnabled)}>
+              {t("Blender")}
+            </Button>
+          )}
+          {chat?.blender_has_scene && (
+            <Button size="sm" variant="ghost" onClick={openScene} icon={<ExternalLink size={12} aria-hidden />}>
+              {t("Open scene")}
+            </Button>
+          )}
           <CloudModelsLink models={models} />
           {working && (
             <Button size="sm" variant="danger" icon={<Square size={11} />} onClick={stop}>
@@ -306,6 +444,30 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
           onUnqueue={unqueue}
           onStop={stop}
           clearOnSend
+          abovePrompt={chosen ? (draft) => (
+            <>
+              <ChatContext model={chosen} turn={working ?? turns.at(-1)} running={working !== null} liveTokens={written} draft={draft} />
+              {acceptsImages && (
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <input ref={imageInput} type="file" accept="image/png,image/jpeg" multiple hidden onChange={(event) => {
+                    attachImages(Array.from(event.currentTarget.files ?? []));
+                    event.currentTarget.value = "";
+                  }} />
+                  <Button size="sm" variant="ghost" disabled={busy} icon={<ImagePlus size={14} aria-hidden />} onClick={() => imageInput.current?.click()}>
+                    {t("Attach images")}
+                  </Button>
+                  {images.map((image, index) => (
+                    <span key={`${index}-${image.name}`} className="inline-flex max-w-full items-center gap-1 rounded-full bg-raised pl-3 text-xs text-ink-2">
+                      <span className="truncate" title={image.name}>{image.name}</span>
+                      <IconButton label={t("Remove {name}", { name: image.name })} disabled={busy} onClick={() => setImages((files) => files.filter((_, i) => i !== index))}>
+                        <X size={12} aria-hidden />
+                      </IconButton>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : undefined}
           onStart={send}
         />
       </div>

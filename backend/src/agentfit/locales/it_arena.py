@@ -5,6 +5,9 @@ has a translation keeps it.
 """
 
 MESSAGES: dict[str, str] = {
+    "Start a new challenge with Qwen4 Compact. The PLE file is part of Strata.": "Avvia una nuova sfida con Qwen4 Compact. Il file PLE è un componente di Strata.",
+    "{model} is not installed. Choose a model from the list.": "{model} non è installato. Scegli un modello dall'elenco.",
+    "This runtime does not support constrained JSON output.": "Questo runtime non supporta l'output JSON vincolato.",
     # -- the exported report -------------------------------------------------------------------
     "Made with {app} {version}": "Creato con {app} {version}",
     "Arena run": "Sfida dell'Arena",

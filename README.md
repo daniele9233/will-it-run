@@ -19,12 +19,11 @@ Will It Run is a Windows 11 desktop application. Everything runs on your machine
 account, no API key, no telemetry. If you want, it can also use Claude, ChatGPT, DeepSeek or
 Gemini with your own API key, wherever a local model can go.
 
-## Version 0.4.13
+## Version 0.4.14
 
 [Download Will It Run for Windows](https://github.com/daniele9233/will-it-run/releases/latest).
-The [0.4.13 release notes](docs/RELEASE_NOTES_0.4.13.md) cover Qwen4 Compact chat with a
-512K context window, the simplified Layout to Render panel and its Blender flight
-example, and TRELLIS.2 installation discovery.
+The [0.4.14 release notes](docs/RELEASE_NOTES_0.4.14.md) cover Qwen4 Compact image attachments,
+Blender tools in Chat, per-turn context controls, and Qwen4 Compact in Arena.
 
 ## What it does
 

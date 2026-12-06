@@ -32,6 +32,7 @@ interface Props {
   onStop?: () => void;
   /** The field stays after a send (a chat): empty it, as a sent message leaves the box. */
   clearOnSend?: boolean;
+  abovePrompt?: (draft: string) => ReactNode;
   /**
    * Under a session that has ended: a message can be a question one model answers ("ask") or new
    * work for the whole team ("team"). It is chosen from the words, shown, and can be switched.
@@ -50,7 +51,7 @@ interface Props {
  */
 export function RunComposer({
   takesEvidence = false, blocked, busy = false, placeholder, initialSource, initialApproval, autoFocus = true,
-  running = false, queued = null, onUnqueue, onStop, clearOnSend = false, askable = false, onStart, onClose,
+  running = false, queued = null, onUnqueue, onStop, clearOnSend = false, abovePrompt, askable = false, onStart, onClose,
 }: Props) {
   const [task, setTask] = useState("");
   const [approval, setApproval] = useState<ApprovalMode>(() => initialApproval ?? loadApproval());
@@ -149,6 +150,7 @@ export function RunComposer({
 
   return (
     <div ref={root} className="mx-auto w-full max-w-[760px]">
+      {abovePrompt?.(task)}
       {source.kind !== "none" && (
         <div className="mb-2 ml-[18px] flex flex-wrap gap-1.5">
           <span className={cx("inline-flex h-[26px] max-w-full items-center gap-1.5 rounded-full bg-raised pr-1 pl-2.5 text-xs", problem ? "text-warn" : "text-ink-2")}>

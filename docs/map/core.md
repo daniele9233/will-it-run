@@ -16,10 +16,12 @@ Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, 
 | `app.py` | 396 | Service container: wires storage, hardware, runtime, catalog and engines together. | **AppServices**, get_services() | test_api.py, test_arena_api.py, test_brain.py +7 |
 | `arena/__init__.py` | 15 | The Arena: reliability tests for models, checked by code and never by another model. |  | test_arena_assets.py, test_arena_bank.py, test_arena_basics.py +6 |
 | `benchmark/__init__.py` | 4 |  |  | test_core.py |
+| `blender.py` | 24 | The local Blender executable shared by chat and Layout to Render. | find_executable() | test_api.py |
+| `blender_mcp.py` | 152 | MCP tools for the Blender scene owned by one Will It Run chat. | **BlenderError**, scene_path(), open_scene(), call() | test_api.py |
 | `brain/__init__.py` | 33 | The Project Brain: the permanent memory of each project. |  | test_brain.py, test_clone.py, test_project_memory.py |
 | `branding.py` | 20 | Single source of truth for product naming. |  | test_core.py |
 | `catalog/__init__.py` | 18 |  |  | test_catalog.py, test_teams.py |
-| `chat.py` | 257 | Chat: one model, one conversation, the same tools and the same place of work as a team. | **ChatError**, **ChatService**, session_chat_id(), answering_model(), session_background(), definition() | test_followups.py |
+| `chat.py` | 285 | Chat: one model, one conversation, the same tools and the same place of work as a team. | **ChatError**, **ChatService**, session_chat_id(), answering_model(), session_background(), definition() | test_followups.py |
 | `cli.py` | 953 | ``agentfit`` command line interface. | hardware(), models(), recommend(), model_search(), model_info(), model_install(), benchmark(), team_create(), workflow_list() +21 more | test_project_memory.py |
 | `clone/__init__.py` | 2 | Clone a site: an address in, a project on this PC out (ai-site-cloner, driven by the model the person chooses). |  | test_clone.py, test_clone_compose.py, test_clone_dna.py +10 |
 | `cloud/__init__.py` | 8 | Cloud models (Claude, ChatGPT, DeepSeek, Gemini) next to the local ones. |  | test_cloud.py |
@@ -41,7 +43,7 @@ Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, 
 | `paths.py` | 113 | Windows data locations. | adopt_legacy_data(), local_dir(), roaming_dir(), ensure(), db_path(), checkpoint_db_path(), cache_dir(), logs_dir(), workspaces_dir() +2 more | test_clone_picture.py, test_core.py |
 | `runtime.py` | 89 | Model runtime abstraction. | **RuntimeUnavailable**, **ModelRuntime** | test_lmstudio.py |
 | `storage.py` | 180 | Disk-space safety for model downloads. | **StorageLocation**, **DiskPlan**, drive_of(), reserve_gb(), free_gb_at(), plan_download(), storage_locations() | test_api.py, test_downloads.py, test_imagegen.py +1 |
-| `strata.py` | 128 | Local Qwen4 Compact chat using the isolated Strata installation. | **StrataChat**, is_ple_table() | test_api.py |
-| `strata_worker.py` | 123 | Run with Strata's Python so its tokenizer dependencies stay outside the core. | emit(), load_tokenizer(), receive(), main() |  |
+| `strata.py` | 175 | Local Qwen4 Compact chat using the isolated Strata installation. | **StrataChat**, is_ple_table(), is_ple_key() | test_api.py, test_arena_api.py |
+| `strata_worker.py` | 227 | Run with Strata's Python so its tokenizer dependencies stay outside the core. | decode_image(), image_urls(), emit(), choose_context(), generation_options(), load_tokenizer(), receive(), main() | test_api.py |
 | `teams/__init__.py` | 2 | AI team builder: specializations, roles, model assignment and resource planning. |  | test_i18n.py, test_teams.py, test_verification.py +1 |
 | `workflows/__init__.py` | 2 | Workflow DSL, validator, LangGraph compiler and run manager. |  | test_autotune_and_sources.py, test_clone.py, test_clone_dna.py +11 |

@@ -294,7 +294,7 @@ class AppServices:
             if self._arena is None:
                 self._arena = ArenaService(
                     ArenaStore(self.db), lambda: self.models_runtime, self.bus,
-                    installed=self.installed_models, gateway=self._arena_gateway, environment=self._arena_environment,
+                    installed=self.chat_models, gateway=self._arena_gateway, environment=self._arena_environment,
                 )
             return self._arena
 

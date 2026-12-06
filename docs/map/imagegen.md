@@ -24,7 +24,7 @@ Image generation and editing through ComfyUI.
 | `imagegen/keyframes.py` | 36 | Where each keyframe picture lands on a video's timeline, shared by the keyframe video models. | default_times(), frame_indices(), anchor_sentence() |  |
 | `imagegen/lab.py` | 189 | Additional 3D engines and companion studios, preserving the existing TRELLIS gallery. | **LabRequest**, **ThreeDLab**, validate_embedded_glb() | test_3d_lab.py |
 | `imagegen/lab_worker.py` | 273 | WSL-only launcher for additional 3D engines. | run(), ready(), checkout(), install(), launch(), managed_process(), stop(), generate(), main() |  |
-| `imagegen/layout_automation.py` | 145 | Prepare Blender layouts and generate image guides in the local ComfyUI queue. | reference_frames(), blender_layout(), generate_references() | test_video_layout.py |
+| `imagegen/layout_automation.py` | 141 | Prepare Blender layouts and generate image guides in the local ComfyUI queue. | reference_frames(), blender_layout(), generate_references() | test_video_layout.py |
 | `imagegen/ltx25.py` | 129 | LTX-2.5 text and keyframe workflows on native ComfyUI nodes. | assets(), prompt(), strength(), workflow() | test_video.py, test_video_layout.py, test_video_setup.py |
 | `imagegen/ltx25_layout.py` | 121 | LTX-2.5 22B IC-LoRA Layout to Render on native ComfyUI nodes. | adapter_assets(), assets(), snap_frames(), workflow() | test_video.py, test_video_layout.py |
 | `imagegen/minimax_h3.py` | 141 | MiniMax H3 FL2VA text and keyframe workflows on native ComfyUI nodes. | assets(), structured_prompt(), add_conditioning(), workflow() | test_video.py, test_video_setup.py |

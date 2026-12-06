@@ -80,7 +80,7 @@ def install_routes(app: FastAPI, svc: AppServices, guard: list[Any]) -> None:
         except Exception:
             loaded = []
         held = {i["model_key"] for i in loaded}
-        installed = [m for m in svc.installed_models() if m.type == "llm"]
+        installed = [m for m in svc.chat_models() if m.type == "llm"]
         # Which of them are one model in different quantizations: the form suggests how to compare those.
         families = {
             c["key"]: c["family"]
@@ -100,7 +100,7 @@ def install_routes(app: FastAPI, svc: AppServices, guard: list[Any]) -> None:
             {"key": c["key"], "label": f"{c['provider_label']} · {c['label']}", "vision": bool(c.get("vision")), "provider": c["provider"], "context": c.get("context")}
             for c in svc.cloud.available()
         ]
-        return {"local": local, "cloud": cloud, "loaded": [i for i in loaded if i["type"] == "llm"], "busy": svc.arena.busy()}
+        return {"local": local, "cloud": cloud, "loaded": loaded, "busy": svc.arena.busy()}
 
     @app.post("/api/arena/plan", dependencies=guard)
     def arena_plan(body: RunRequest) -> dict[str, Any]:

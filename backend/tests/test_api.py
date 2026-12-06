@@ -19,6 +19,7 @@ from agentfit.lmstudio.models import InstalledModel, LMStudioInstall
 from agentfit.strata import CONTEXT as STRATA_CONTEXT
 from agentfit.strata import KEY as STRATA_KEY
 from agentfit.strata import PLE as STRATA_PLE
+from agentfit.strata_worker import choose_context
 from agentfit.workflows.runner import RunManager
 from conftest import load_profile
 from fakes import FakeRuntime, auto_reply, tool_call
@@ -99,7 +100,12 @@ def test_installed_models_with_fit(api):
     assert data["total_bytes"] == INSTALLED.size_bytes
 
 
-def test_chat_routes_the_legacy_qwen4_key_to_strata_without_lmstudio(api, monkeypatch):
+@pytest.mark.parametrize(("selection", "window", "prompt_tokens"), [
+    (None, STRATA_CONTEXT, 520_129),
+    ("auto", STRATA_CONTEXT, 520_129),
+    (131_072, 131_072, 65),
+])
+def test_chat_routes_the_legacy_qwen4_key_to_strata_without_lmstudio(api, monkeypatch, selection, window, prompt_tokens):
     api.runtime.installed = [INSTALLED, InstalledModel(model_key="ple-import", display_name="PLE table", filename=STRATA_PLE)]
     api.runtime.online = False
     strata = api.services.strata
@@ -108,26 +114,110 @@ def test_chat_routes_the_legacy_qwen4_key_to_strata_without_lmstudio(api, monkey
     seen = []
 
     def complete(messages, **options):
-        seen.append((messages, options))
-        return {"choices": [{"message": {"content": "PRONTO"}, "finish_reason": "stop"}]}
+        seen.append((list(messages), options))
+        options["on_context"](window, prompt_tokens)
+        return {
+            "choices": [{"message": {"content": "PRONTO"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": prompt_tokens, "completion_tokens": 3},
+        }
 
     monkeypatch.setattr(strata, "complete", complete)
     api.services.runs.runtime = api.services.models_runtime
     choices = api.get("/api/chats/models").json()["models"]
     assert [row["model_key"] for row in choices] == [STRATA_KEY, INSTALLED.model_key]
     legacy = api.services.chats.create("Qwen4 chat", STRATA_KEY)["id"]
-    message = "START " + (" stone" * 520_000) + " END"
-    response = api.post(f"/api/chats/{legacy}/messages", json={"message": message, "model_key": STRATA_KEY})
+    message = "START " + (" stone" * (520_000 if prompt_tokens > 131_072 else 60)) + " END"
+    response = api.post(f"/api/chats/{legacy}/messages", json={
+        "message": message, "model_key": STRATA_KEY, "context_length": selection,
+    })
     assert response.status_code == 200
     run = response.json()["run"]
     for _ in range(100):
         if api.services.runs.get(run).status in {"completed", "failed"}:
             break
         time.sleep(0.02)
-    assert api.get(f"/api/chats/{legacy}").json()["turns"][0]["answer"] == "PRONTO"
+    chat = api.get(f"/api/chats/{legacy}").json()
+    assert chat["context_length"] == selection
+    turn = chat["turns"][0]
+    assert turn["answer"] == "PRONTO"
+    initial, measured = [event["payload"] for event in turn["events"] if event["type"] == "node.context"]
+    assert initial["estimated"] and initial["output_tokens"] is None
+    assert measured == {
+        "model_key": STRATA_KEY, "context_length": window,
+        "input_tokens": prompt_tokens, "output_tokens": 3, "estimated": False,
+    }
     (messages, options), = seen
     assert message in messages[-1]["content"]
-    assert options["max_tokens"] == 16_384 and not options.get("tools")
+    assert options["max_tokens"] == 16_384
+    assert {tool["function"]["name"] for tool in options["tools"]} >= {"list_dir", "write_file", "read_file"}
+    assert options["context_length"] == window and options["auto_context"] is (selection == "auto")
+
+
+def test_strata_auto_context_uses_the_smallest_tier_that_fits():
+    assert choose_context(STRATA_CONTEXT, 131_072, True) == 131_072
+    assert choose_context(STRATA_CONTEXT, 131_073, True) == 262_144
+    assert choose_context(STRATA_CONTEXT, 262_145, True) == STRATA_CONTEXT
+    assert choose_context(STRATA_CONTEXT, 1000, False) == STRATA_CONTEXT
+
+
+def test_qwen4_writes_in_the_connected_folder_and_can_use_blender(api, monkeypatch, tmp_path):
+    from agentfit import blender, blender_mcp
+
+    native = InstalledModel(model_key=STRATA_KEY, display_name="Compact", max_context_length=STRATA_CONTEXT)
+    monkeypatch.setattr(api.services.strata, "installed", lambda: native)
+    monkeypatch.setattr(blender, "find_executable", lambda: tmp_path / "blender.exe")
+    api.services.runs.runtime = api.services.models_runtime
+    script = iter([
+        tool_call("write_file", path="index.html", content="<h1>Biplane</h1>"),
+        tool_call(blender_mcp.EXECUTE, code="import bpy"),
+        {"content": "Saved."},
+    ])
+
+    def complete(messages, *, tools, **options):
+        assert blender_mcp.EXECUTE in {item["function"]["name"] for item in tools}
+        return {"choices": [{"message": next(script), "finish_reason": "stop"}]}
+
+    def invoke(workspace, name, arguments, cancelled, timeout):
+        assert workspace == tmp_path and name == blender_mcp.EXECUTE
+        assert arguments == {"code": "import bpy"}
+        (workspace / blender_mcp.SCENE_NAME).write_bytes(b"mock blend")
+        return "Saved Scene.blend."
+
+    monkeypatch.setattr(api.services.strata, "complete", complete)
+    monkeypatch.setattr(blender_mcp, "call", invoke)
+    result = api.post("/api/chats", json={"message": "Build the scene", "model_key": STRATA_KEY,
+                                         "workspace": str(tmp_path), "blender": True})
+    assert result.status_code == 200, result.text
+    ids = result.json()
+    assert wait_for_run(api, ids["run"])["run"]["status"] == "completed"
+    assert (tmp_path / "index.html").read_text(encoding="utf-8") == "<h1>Biplane</h1>"
+    chat = api.get(f"/api/chats/{ids['chat']}").json()
+    assert chat["blender_has_scene"] and chat["turns"][0]["answer"] == "Saved."
+    execution = next(event["payload"] for event in chat["turns"][0]["events"] if event["payload"].get("tool") == blender_mcp.EXECUTE)
+    assert execution["risk"] == "high"
+
+
+def test_chat_sends_attachments_to_the_vision_runtime(api, monkeypatch):
+    native = InstalledModel(model_key=STRATA_KEY, display_name="Compact", vision=True, max_context_length=STRATA_CONTEXT)
+    monkeypatch.setattr(api.services.strata, "installed", lambda: native)
+    api.services.runs.runtime = api.services.models_runtime
+    image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII="
+
+    def complete(messages, **options):
+        text, attachment = next(m["content"] for m in messages if m["role"] == "user")
+        assert "Describe the image" in text["text"]
+        assert attachment == {"type": "image_url", "image_url": {"url": image}}
+        return {"choices": [{"message": {"content": "Square."}, "finish_reason": "stop"}]}
+
+    monkeypatch.setattr(api.services.strata, "complete", complete)
+    request = {"message": "Describe the image", "model_key": STRATA_KEY}
+    assert api.post("/api/chats", json={**request, "images": ["https://example.test/a.png"]}).status_code == 400
+    result = api.post("/api/chats", json={**request, "images": [image]})
+    assert result.status_code == 200, result.text
+    ids = result.json()
+    assert wait_for_run(api, ids["run"])["run"]["status"] == "completed"
+    chat = api.get(f"/api/chats/{ids['chat']}").json()
+    assert chat["turns"][0]["answer"] == "Square."
 
 
 def test_search_with_uncensored_filter(api):

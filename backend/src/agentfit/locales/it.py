@@ -5,6 +5,14 @@ Placeholders, including their format specs (``{gb:.1f}``), must match the key ex
 """
 
 MESSAGES: dict[str, str] = {
+    "Choose Qwen4 Compact to use Blender in Chat.": "Scegli Qwen4 Compact per usare Blender nella chat.",
+    "Choose Qwen4 Compact with vision to attach images.": "Scegli Qwen4 Compact con visione per allegare immagini.",
+    "The local Strata image reader is unavailable.": "Il lettore locale di immagini Strata non è disponibile.",
+    "Attach up to four PNG or JPEG images, each at most 5 MB.": "Allega fino a quattro immagini PNG o JPEG da massimo 5 MB ciascuna.",
+    "Blender could not be found on this PC.": "Blender non è stato trovato su questo PC.",
+    "The requested context exceeds this model's maximum.": "Il contesto richiesto supera il massimo del modello.",
+    "The cloud provider sets this model's context window.": "La finestra di contesto di questo modello è definita dal fornitore cloud.",
+    "The Qwen4 prompt leaves no room for an answer in the {limit}-token context.": "Il prompt di Qwen4 occupa tutto il contesto da {limit} token e non lascia spazio per la risposta.",
     "The local Qwen4 Strata files are missing.": "Mancano i file locali di Qwen4 Strata.",
     "Qwen4 Strata is available for text chat.": "Qwen4 Strata è disponibile per la chat testuale.",
     "The Qwen4 prompt exceeds its 524,288-token context.": "Il prompt supera la finestra di 524.288 token di Qwen4.",

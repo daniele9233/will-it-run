@@ -8,8 +8,8 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 |---|---:|---|---|
 | `test_3d_lab.py` | 9 | Additional engines share references/queue and never replace existing gallery models. | api, imagegen |
 | `test_agent_hooks.py` | 15 | The scripts that keep the map and the memory current and stop edits that cannot work (scripts/hooks, .githooks, .claude/settings.json). |  |
-| `test_api.py` | 38 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, core, lmstudio, workflows |
-| `test_arena_api.py` | 22 | The Arena over HTTP: what a run could ask, the models, a run from start to report, the answers, the files, and the questions the person has to answer… | api, arena, core, workflows |
+| `test_api.py` | 41 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, core, lmstudio, workflows |
+| `test_arena_api.py` | 24 | The Arena over HTTP: what a run could ask, the models, a run from start to report, the answers, the files, and the questions the person has to answer… | api, arena, core, lmstudio, workflows |
 | `test_arena_assets.py` | 10 | The pictures and PDFs the suite builds itself: deterministic, readable, and with a truth known exactly. | arena, core |
 | `test_arena_bank.py` | 11 | The question bank, held to account: every question passes its own reference answer, fails its wrong ones, and the packs hold exactly the number of qu… | arena, core |
 | `test_arena_basics.py` | 20 | The Arena's building blocks: the portable random generator, text and number parsing, JSON Schema. | arena, core |

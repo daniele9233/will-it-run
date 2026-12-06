@@ -20,7 +20,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `pages/Arena.tsx` | 315 | ArenaPage | `/api/arena/compare`, `/api/arena/runs`, `/api/arena/runs/{}`, `/api/arena/runs/{}/resume` | arena.model, arena.progress, arena.run |
 | `pages/Benchmarks.tsx` | 191 | BenchmarksPage | `/api/benchmarks`, `/api/models/installed` | benchmark.progress |
 | `pages/Brain.tsx` | 529 | BrainPage | `/api/brain`, `/api/brain/memories/{}`, `/api/brain/projects/{}`, `/api/brain/projects/{}/memories`, `/api/brain/projects/{}/reindex` |  |
-| `pages/Chat.tsx` | 454 | Turn, useAnswerStream, SessionQuestions, ChatPage | `/api/chats`, `/api/chats/models`, `/api/chats/{}`, `/api/chats/{}/messages`, `/api/runs/{}/approvals/{}`, `/api/runs/{}/cancel` +2 |  |
+| `pages/Chat.tsx` | 616 | Turn, useAnswerStream, SessionQuestions, ChatPage | `/api/chats`, `/api/chats/blender`, `/api/chats/models`, `/api/chats/{}`, `/api/chats/{}/blender/open`, `/api/chats/{}/messages` +4 |  |
 | `pages/clone/ComposePanel.tsx` | 98 | ComposePanel | `/api/clone/{}/compose` |  |
 | `pages/clone/DnaCard.tsx` | 68 | DnaCard |  |  |
 | `pages/clone/FromSite.tsx` | 104 | FromSite | `/api/clone`, `/api/clone/study`, `/api/clone/{}`, `/api/clone/{}/dna` |  |
@@ -69,7 +69,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `components/ModelStudio.tsx` | 76 | ModelStudio |  |  |
 | `components/ModelThumbnail.tsx` | 42 | ModelThumbnail |  |  |
 | `components/PlacePicker.tsx` | 127 | Place, PlacePicker |  |  |
-| `components/RunComposer.tsx` | 370 | RunComposer | `/api/brain/lookup` |  |
+| `components/RunComposer.tsx` | 372 | RunComposer | `/api/brain/lookup` |  |
 | `components/Shell.tsx` | 412 | Mark, Shell |  | 3d.job |
 | `components/ThreeDLab.tsx` | 84 | ThreeDLab | `/api/3d/lab/action`, `/api/3d/lab/generate`, `/api/3d/lab/import`, `/api/3d/lab/splats`, `/api/3d/lab/splats/{}/file`, `/api/3d/lab/status` |  |
 | `components/ui.tsx` | 439 | cx, toneVar, Button, IconButton, Badge, FitBadge, StatusDot +25 |  |  |
@@ -104,7 +104,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `lib/models.ts` | 36 | isCloudKey, cloudAsInstalled, providerGap, useModelChoices | `/api/cloud`, `/api/models/installed` |  |
 | `lib/runSource.ts` | 174 | RunSource, isGithubUrl, repoName, sourceProblem, sourcePayload, sourceFromEvent, loadSource +18 |  |  |
 | `lib/store.ts` | 160 | PageId, Toast, useApp, applyAppearance, relativeLuminance | `/api/hardware`, `/api/live`, `/api/lmstudio`, `/api/settings` |  |
-| `lib/types.ts` | 1273 | Confidence, FitCategory, Alignment, Placement, GpuInfo, DriveInfo, HardwareProfile +101 |  |  |
+| `lib/types.ts` | 1280 | Confidence, FitCategory, Alignment, Placement, GpuInfo, DriveInfo, HardwareProfile +102 |  |  |
 | `lib/video.ts` | 73 | videoInputLabel, videoInputDescription, videoFrameCount, defaultKeyframeTimes, keyframeTimesProblem, collectionMissingFiles, collectionKeyframeOrigin +4 |  |  |
 | `lib/videoSave.ts` | 30 | saveVideo | `/api/videos/gallery` |  |
 | `lib/workflow.ts` | 86 | emptySlot, modelLabel, agentModelKey, distinctModels, agentsWithoutModel, assignModel |  |  |

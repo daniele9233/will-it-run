@@ -4,7 +4,7 @@
 
 All under the token guard of `api/server.py`; the other files are listed in `api.md`.
 
-## `api/server.py` (74)
+## `api/server.py` (81)
 
 | Method | Path | Handler | What it does |
 |---|---|---|---|
@@ -18,13 +18,18 @@ All under the token guard of `api/server.py`; the other files are listed in `api
 | DELETE | `/api/brain/projects/{project_id}` | `brain_forget` |  |
 | GET | `/api/brain/projects/{project_id}` | `brain_project` |  |
 | GET | `/api/brain/projects/{project_id}/graph` | `brain_graph` |  |
+| GET | `/api/brain/projects/{project_id}/graph/sessions` | `brain_graph_sessions` |  |
 | GET | `/api/brain/projects/{project_id}/memories` | `brain_memories` | The memories of a project, newest first; with ``q``, the ones that answer it, best first, with why. |
 | POST | `/api/brain/projects/{project_id}/memories` | `brain_add` |  |
 | POST | `/api/brain/projects/{project_id}/reindex` | `brain_reindex` | Give a vector to every memory that has none for the embedding model in use. |
 | GET | `/api/chats` | `chats_list` |  |
 | POST | `/api/chats` | `chats_start` |  |
+| GET | `/api/chats/blender` | `chats_blender` |  |
+| GET | `/api/chats/models` | `chats_models` |  |
 | DELETE | `/api/chats/{chat_id}` | `chats_delete` |  |
 | GET | `/api/chats/{chat_id}` | `chats_get` |  |
+| POST | `/api/chats/{chat_id}/blender/open` | `chats_blender_open` |  |
+| GET | `/api/chats/{chat_id}/blender/preview/{run_id}` | `chats_blender_preview` |  |
 | POST | `/api/chats/{chat_id}/messages` | `chats_message` |  |
 | GET | `/api/doctor` | `doctor_run` |  |
 | GET | `/api/downloads` | `downloads_list` |  |
@@ -32,6 +37,8 @@ All under the token guard of `api/server.py`; the other files are listed in `api
 | POST | `/api/downloads/plan` | `downloads_plan` |  |
 | DELETE | `/api/downloads/{record_id}` | `downloads_remove` |  |
 | POST | `/api/downloads/{record_id}/{action}` | `downloads_action` |  |
+| GET | `/api/ecc/catalog` | `ecc_catalog` |  |
+| POST | `/api/ecc/install` | `ecc_install` |  |
 | GET | `/api/events` | `events` |  |
 | POST | `/api/folders/open` | `folders_open` | Show a folder in File Explorer: where a chat or an investigation wrote. |
 | GET | `/api/github` | `github_status` |  |

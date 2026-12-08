@@ -20,6 +20,8 @@ from agentfit.arena.store import ArenaStore
 from agentfit.config import Settings
 from agentfit.db import Database
 from agentfit.events import EventBus
+from agentfit.lmstudio.models import LoadedInstance
+from agentfit.strata import KEY as STRATA_KEY
 from agentfit.workflows.runner import RunManager
 from arena_fakes import NO_TOOLS, ArenaRuntime, installed
 from conftest import load_profile
@@ -40,7 +42,7 @@ def arena(monkeypatch):
     services._runtime = runtime  # type: ignore[assignment]
     services._runs = RunManager(db, runtime, bus=services.bus, vram_budget_gb=lambda: 14.2, checkpoint_path=":memory:")
     services._arena = ArenaService(
-        ArenaStore(db), lambda: services.models_runtime, services.bus, installed=services.installed_models, gateway=services._arena_gateway,
+        ArenaStore(db), lambda: services.models_runtime, services.bus, installed=services.chat_models, gateway=services._arena_gateway,
         tools=NO_TOOLS, environment=services._arena_environment,
     )
     client = TestClient(create_app(services))
@@ -92,6 +94,36 @@ def test_a_plan_says_how_much_will_be_asked_without_asking_it(arena):
     refused = arena.post("/api/arena/plan", json={"models": ["good"], "categories": ["astrology"]})
     assert refused.status_code == 400 and "astrology" in refused.json()["detail"]
     assert arena.post("/api/arena/plan", json={"models": []}).status_code == 422
+
+
+def test_arena_uses_compact_and_the_challenge_context_without_lmstudio(arena, monkeypatch):
+    # Strata-focused test: keep the optional qwen4_fast model out of the local list.
+    monkeypatch.setattr(arena.services.qwen4_fast, "installed", lambda: None)
+    ple = "qwen4-35b-a3b-ple"
+    arena.runtime.models = [installed(ple)]
+    monkeypatch.setattr(arena.runtime, "is_available", lambda: False)
+    monkeypatch.setattr(arena.runtime, "ensure_server", lambda: pytest.fail("Strata does not need LM Studio"))
+    runtime = arena.services.strata
+    monkeypatch.setattr(runtime, "installed", lambda: installed(STRATA_KEY, name="Qwen4 Compact"))
+    monkeypatch.setattr(runtime, "complete", lambda messages, **options: arena.runtime.complete(STRATA_KEY, messages, **options))
+    assert [row["key"] for row in arena.get("/api/arena/models").json()["local"]] == [STRATA_KEY]
+    rejected = arena.post("/api/arena/plan", json={"models": [ple]})
+    assert rejected.status_code == 409 and rejected.json()["code"] == "ple_table"
+    run = start(arena, models=[STRATA_KEY], preset="quick", categories=["general", "tools"], context=8192)
+    assert finish(arena, run)["run"]["status"] == "done"
+    assert arena.runtime.calls and all(call["kwargs"]["context_length"] == 8192 for call in arena.runtime.calls)
+    assert any(call["kwargs"]["tools"] for call in arena.runtime.calls)
+    assert not arena.runtime.load_log
+
+
+def test_arena_discloses_all_models_that_require_unload_consent(arena, monkeypatch):
+    embedding = LoadedInstance(instance_id="memory-encoder", model_key="memory-encoder", type="embedding")
+    monkeypatch.setattr(arena.runtime, "list_loaded", lambda: [embedding])
+    advertised = arena.get("/api/arena/models").json()["loaded"]
+    assert advertised == [{"instance_id": "memory-encoder", "model_key": "memory-encoder", "type": "embedding"}]
+    rejected = arena.post("/api/arena/runs", json={"models": ["good"], "preset": "quick"})
+    assert rejected.status_code == 409 and rejected.json()["code"] == "needs_unload"
+    assert [row["model_key"] for row in rejected.json()["loaded"]] == ["memory-encoder"]
 
 
 def test_a_run_from_the_start_to_its_report(arena):

@@ -86,15 +86,24 @@ class TrellisStudio:
             if result.returncode:
                 raise OSError(tr("Could not check the local 3D setup through WSL."))
             distributions = [s.strip() for s in result.stdout.decode("utf-16-le", errors="replace").splitlines() if s.strip()]
-            if distro and distro in distributions:
+            if distro not in distributions:
+                distro = distributions[0] if len(distributions) == 1 else ""
+            candidates = ([distro] if distro else []) + [name for name in distributions if name != distro]
+            if candidates:
                 assets = json.loads(Path(__file__).with_name("data").joinpath("trellis2_assets.json").read_text(encoding="utf-8"))
                 checks = ['test -f "$HOME/.local/share/willitrun-trellis2/ready"',
                           'test -f "$HOME/.local/share/willitrun-trellis2/weights-ready"',
                           'test -x "$HOME/.local/share/willitrun-trellis2/env/bin/python"']
                 checks.extend(f'test -s "$HOME/.local/share/willitrun-trellis2/models/{a["repo"]}/{a["file"]}"' for a in assets)
-                result = self._run(["wsl", "-d", distro, "--exec", "bash", "-s"],
-                                   input=(" && ".join(checks) + "\n").encode(), timeout=20)
-                ready = result.returncode == 0
+                probe = (" && ".join(checks) + "\n").encode()
+                for candidate in candidates:
+                    try:
+                        result = self._run(["wsl", "-d", candidate, "--exec", "bash", "-s"], input=probe, timeout=20)
+                    except (OSError, subprocess.TimeoutExpired):
+                        continue
+                    if result.returncode == 0:
+                        distro, ready = candidate, True
+                        break
         except (OSError, subprocess.TimeoutExpired) as exc:
             error = str(exc)
         payload = {"ready": ready, "distribution": distro, "distributions": distributions, "error": error,
@@ -151,7 +160,6 @@ class TrellisStudio:
         if distribution not in self.status()["distributions"]:
             raise ValueError(tr("Choose an installed WSL2 Linux distribution."))
         job = self._begin("install")
-        (self.directory / "runtime.json").write_text(json.dumps({"distribution": distribution}), encoding="utf-8")
         threading.Thread(target=self._install, args=(distribution,), daemon=True).start()
         return job
 
@@ -164,12 +172,18 @@ class TrellisStudio:
             if result.returncode:
                 raise ValueError(tr("TRELLIS.2 setup failed. See the local setup log."))
             assets = json.loads(Path(__file__).with_name("data").joinpath("trellis2_assets.json").read_text(encoding="utf-8"))
-            command, bootstrap = self._worker({"prepare": True, "assets": assets, "model_revision": MODEL_REVISION})
+            command, bootstrap = self._worker(
+                {"prepare": True, "assets": assets, "model_revision": MODEL_REVISION}, distribution=distribution
+            )
             with (self.directory / "setup.log").open("ab") as log:
                 result = subprocess.run(command, input=bootstrap, stdout=log, stderr=subprocess.STDOUT,
                                         timeout=7200, creationflags=FLAGS)
             if result.returncode:
                 raise ValueError(tr("TRELLIS.2 setup failed. See the local setup log."))
+            config = self.directory / "runtime.json"
+            temporary = config.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"distribution": distribution}), encoding="utf-8")
+            temporary.replace(config)
             self._finish()
         except Exception as exc:
             self._finish(str(exc))
@@ -211,10 +225,13 @@ class TrellisStudio:
         threading.Thread(target=self._generate, args=(job["id"], request), daemon=True).start()
         return job
 
-    def _worker(self, body: dict[str, Any], worker: str = "trellis_worker.py") -> tuple[list[str], bytes]:
+    def _worker(
+        self, body: dict[str, Any], worker: str = "trellis_worker.py", *, distribution: str | None = None
+    ) -> tuple[list[str], bytes]:
         script = Path(__file__).with_name(worker).read_text(encoding="utf-8-sig")
         # Feed bash over stdin: Windows/WSL argument quoting must never rewrite Python source.
-        command = ["wsl", "-d", self._config()["distribution"], "--exec", "bash", "-s"]
+        distro = distribution or self.status().get("distribution") or self._config()["distribution"]
+        command = ["wsl", "-d", distro, "--exec", "bash", "-s"]
         encoded_script = base64.b64encode(script.encode()).decode()
         bootstrap = (
             'export LD_LIBRARY_PATH="$HOME/.local/share/willitrun-trellis2/env/lib:${LD_LIBRARY_PATH:-}"\n'

@@ -4,7 +4,7 @@
 
 All under the token guard of `api/server.py`; the other files are listed in `api.md`.
 
-## `api/image_routes.py` (30)
+## `api/image_routes.py` (31)
 
 | Method | Path | Handler | What it does |
 |---|---|---|---|
@@ -15,6 +15,7 @@ All under the token guard of `api/server.py`; the other files are listed in `api
 | GET | `/api/images/downloads` | `images_downloads` |  |
 | POST | `/api/images/downloads/{component_id}/cancel` | `images_download_cancel` |  |
 | GET | `/api/images/engine` | `images_engine` |  |
+| POST | `/api/images/engine/restart` | `images_engine_restart` |  |
 | POST | `/api/images/engine/start` | `images_engine_start` |  |
 | POST | `/api/images/engine/stop` | `images_engine_stop` |  |
 | POST | `/api/images/free` | `images_free` |  |

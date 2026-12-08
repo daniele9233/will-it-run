@@ -31,3 +31,15 @@ backend/src/agentfit/data/three_runtime.js
 
 # CodeGraph index of the project (local to each machine, rebuilt by the git hook)
 .codegraph/
+
+# Local generated/reference media and downloaded runtimes: never publish these.
+/.codex/
+/3dheropages/
+/REF/
+/hero-scroll-16/
+/reference-video-test/
+/stile-2D-Pixar/
+/test.mp4
+/riferimentoVideO.mp4
+/Altalena sospesa tra cielo e mare.png
+/tools/llama-cpp-qwen4-b12977/

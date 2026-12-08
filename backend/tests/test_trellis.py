@@ -109,6 +109,23 @@ def test_runtime_readiness_comes_from_disk_probe(tmp_path, monkeypatch, exit_cod
     assert studio.status()["ready"] is (exit_code == 0)
 
 
+def test_finds_prepared_runtime_after_saved_distribution_fails(tmp_path, monkeypatch):
+    studio = TrellisStudio(tmp_path)
+    config = tmp_path / "runtime.json"
+    config.write_text('{"distribution": "StaleLinux"}', encoding="utf-8")
+
+    def run(command, **kwargs):
+        if command[1:] == ["--list", "--quiet"]:
+            return subprocess.CompletedProcess(command, 0, "StaleLinux\r\nWillItRun\r\n".encode("utf-16-le"), b"")
+        return subprocess.CompletedProcess(command, int(command[2] != "WillItRun"), b"", b"")
+
+    monkeypatch.setattr(studio, "_run", run)
+    assert studio.status()["ready"]
+    assert studio.status()["distribution"] == "WillItRun"
+    assert studio._worker({})[0][2] == "WillItRun"
+    assert json.loads(config.read_text(encoding="utf-8"))["distribution"] == "StaleLinux"
+
+
 def test_inaccessible_wsl_is_an_unknown_setup_not_a_distribution(tmp_path, monkeypatch):
     studio = TrellisStudio(tmp_path)
     monkeypatch.setattr(studio, "_run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 1, b"Access denied", b""))

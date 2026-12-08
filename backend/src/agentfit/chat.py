@@ -21,12 +21,27 @@ from __future__ import annotations
 import contextlib
 import shutil
 import uuid
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
-from agentfit import paths
+from agentfit import blender_mcp, ecc, paths
+from agentfit.blender_presets import PRESETS, VISUAL_REVIEW, BlenderPreset
 from agentfit.db import Database, utcnow
+from agentfit.qwen4_fast import CONTEXT as QWEN4_FAST_CONTEXT
+from agentfit.qwen4_fast import KEY as QWEN4_FAST_KEY
+from agentfit.strata import CONTEXT as STRATA_CONTEXT
+from agentfit.strata import KEY as STRATA_KEY
 from agentfit.workflows import schemas
-from agentfit.workflows.dsl import END, START, AgentDef, EdgeDef, ModelSlot, WorkflowDef, WorkflowMeta
+from agentfit.workflows.dsl import (
+    END,
+    START,
+    AgentDef,
+    EdgeDef,
+    LoadingPolicy,
+    ModelSlot,
+    WorkflowDef,
+    WorkflowMeta,
+)
 from agentfit.workflows.runner import TERMINAL, RunManager, RunRecord
 
 # The id every chat run carries as its workflow. Runs with it stay out of the list of sessions.
@@ -36,12 +51,24 @@ NAMESPACE = "chat"
 TOOLS = ("list_dir", "read_file", "write_file", "delete_file", "run_python", "run_tests", "git", "powershell")
 # Characters of earlier turns given to the model with a new message. Older turns go first.
 HISTORY_CHARS = 24_000
+ChatContextChoice = Literal["auto", 32_768, 65_536, 131_072, 262_144, 524_288]
 
 PROMPT = """## How you work
 - You are talking with one person. Answer what they ask, in their language, as briefly as the question allows.
 - A question that needs no tool gets a direct answer.
+- When asked to write or show a script, example, or command in the chat, give the complete code directly in a fenced Markdown block. If the person asks to save it to a file or change the project, do the work and give the result with relevant paths. Keep low-level tool arguments in the activity, not in the reply.
+- If the request specifies a code length in lines, check the finished block against that count before answering. Expand or trim the implementation to meet the requested length without padding it with blank lines.
 - When the request is about files or code, work in the workspace with your tools: look before you change, write real files with write_file, and run what you wrote when that settles a doubt.
+- When asked to install a GitHub skill, use the git tool with args "clone <URL> <repository-name>" if it is absent. Keep the cloned repository in its own subfolder, beside the project's files. The app refreshes the workspace guides after the clone. Look for actual input files with your tools. In project briefs, paths like /foto and /musica.mp3 commonly refer to files or folders at the workspace root.
+- If memory tools are available, use them for durable decisions and preferences. Search with recall for earlier decisions before asking again. Only confirm a save once the app or the remember tool reports success.
 - Say plainly what you did and what you did not check. Never invent file contents, command output or results."""
+
+BLENDER_PROMPT = """Answer in the person's language. Use the connected Blender MCP tools when asked to inspect, create, or modify a scene or animation.
+Read the current scene first with blender_scene_info. It starts empty on first use and preserves Scene.blend across earlier turns.
+For requested changes, write real Blender Python with bpy compatible with the installed Blender version reported by blender_scene_info and submit it through blender_execute. Build the full requested scene or edit in one cohesive script instead of adding one primitive per call. Use Blender 4/5 API (link objects via bpy.context.collection.objects.link(obj), never scene.objects.link; create worlds/materials with .new() and assign directly). Use its returned summary and output to verify your work.
+When modifying an existing scene in later turns, preserve existing objects unless asked to replace them, and do not reset to factory settings.
+The tool automatically saves Scene.blend inside the active workspace. Do not call save/open/quit commands yourself or change Blender preferences.
+Use relative paths for any ancillary output (renders, scripts, textures). Never say you changed, rendered or saved anything unless a tool result confirms it."""
 
 
 class ChatError(Exception):
@@ -89,15 +116,36 @@ def session_background(record: RunRecord, files: list[str]) -> str:
     return "\n".join(lines)
 
 
-def definition(model_key: str) -> WorkflowDef:
+def definition(
+    model_key: str, context_length: ChatContextChoice | None = None, *,
+    blender: bool = False, blender_preset: BlenderPreset | None = None, skill_context: str = "",
+) -> WorkflowDef:
     """The one-agent workflow a chat message runs as."""
+    strata = model_key == STRATA_KEY
+    fast = model_key == QWEN4_FAST_KEY
+    fixed = isinstance(context_length, int) or fast
+    slot = ModelSlot(
+        label="Chat",
+        model_key=model_key,
+        context_length=QWEN4_FAST_CONTEXT if fast else context_length if fixed else STRATA_CONTEXT if strata else 8192,
+        auto_tune=False if fast else context_length == "auto" or (not strata and not fixed),
+        prefer_requested_context=fixed and not strata and not fast,
+        loading_policy=LoadingPolicy.KEEP_LOADED if fast else LoadingPolicy.LOAD_ON_DEMAND,
+    )
+    prompt = f"{PROMPT}\n\n## Blender\n{BLENDER_PROMPT}" if blender else PROMPT
+    if blender and blender_preset:
+        prompt += f"\n\n## Selected Blender workflow\n{PRESETS[blender_preset]}\n\n{VISUAL_REVIEW}"
+    if skill_context:
+        prompt += f"\n\n{skill_context}"
+    agent_tools = [*TOOLS, blender_mcp.SCENE_INFO, blender_mcp.EXECUTE] if blender else list(TOOLS)
     return WorkflowDef(
         workflow=WorkflowMeta(id=CHAT_WORKFLOW, name="Chat", description="One model in conversation.", max_steps=4, category="chat"),
-        models={"chat": ModelSlot(label="Chat", model_key=model_key, auto_tune=True)},
+        models={"chat": slot},
         agents=[
             AgentDef(
                 id="assistant", role="Assistant", goal="Help the person you are talking with, one message at a time.",
-                model="chat", system_prompt=PROMPT, tools=list(TOOLS), output_schema=schemas.TEXT, max_tool_rounds=40,
+                model="chat", system_prompt=prompt, tools=agent_tools, output_schema=schemas.TEXT,
+                max_tool_rounds=16 if blender else 40,
             )
         ],
         edges=[EdgeDef(source=START, target="assistant"), EdgeDef(source="assistant", target=END)],
@@ -119,7 +167,10 @@ class ChatService:
 
     def definition(self, model_key: str, entry: dict[str, Any]) -> WorkflowDef:
         """The workflow one message of this conversation runs as."""
-        return definition(model_key)
+        return definition(
+            model_key, entry.get("context_length"), blender=bool(entry.get("blender")),
+            blender_preset=entry.get("blender_preset"), skill_context=entry.get("skill_context", ""),
+        )
 
     # -- storage ------------------------------------------------------------
     def _project(self, chat_id: str) -> str:
@@ -152,7 +203,8 @@ class ChatService:
         for record in self._runs(chat_id):
             events = [
                 e for e in self.runs.events(record.id)
-                if e["type"] in ("tool.call", "node.retry", "node.failed", "memory.recalled", "memory.saved")
+                if e["type"] in ("tool.call", "node.retry", "node.failed", "node.context", "memory.recalled", "memory.saved",
+                                 "blender.preview")
                 or (e["type"] == "model.switch" and e["payload"].get("phase") in ("ready", "failed", "spilling") and not e["payload"].get("already_loaded"))
             ]
             turns.append({
@@ -160,7 +212,12 @@ class ChatService:
                 "started_at": record.started_at, "finished_at": record.finished_at, "events": events,
                 "pending_approvals": [a.model_dump() for a in record.pending_approvals], "queued": record.queued,
             })
-        return {**entry, "turns": turns, "active": any(t["status"] not in TERMINAL for t in turns)}
+        has_scene = False
+        if entry.get("blender_workspace"):
+            with contextlib.suppress(blender_mcp.BlenderError, OSError):
+                has_scene = self.blender_scene(chat_id).is_file()
+        return {**entry, "turns": turns, "active": any(t["status"] not in TERMINAL for t in turns),
+                "blender_has_scene": has_scene}
 
     def active_run(self, chat_id: str) -> str | None:
         return next((t.id for t in reversed(self._runs(chat_id)) if t.status not in TERMINAL), None)
@@ -195,8 +252,11 @@ class ChatService:
         turns = self._runs(chat_id)
         if any(t.status not in TERMINAL for t in turns):
             raise ChatError("Stop the answer before deleting the chat.")
+        self.runs.forget_workspace_memory(self.workspace(chat_id))
         for turn in turns:
             self.runs.delete(turn.id)
+            with contextlib.suppress(blender_mcp.BlenderError, OSError):
+                blender_mcp.preview_path(turn.id).unlink(missing_ok=True)
         self.db.kv_delete(self.namespace, chat_id)
         # Its own workspace goes with it. A folder or repository of the user's is never touched.
         with contextlib.suppress(OSError):
@@ -207,7 +267,24 @@ class ChatService:
         """Where a chat with no folder of the user's works: one place for all its turns, so files outlive a message."""
         return str(paths.workspaces_dir() / f"{self.namespace}-{chat_id}")
 
-    def history(self, chat_id: str, limit: int = HISTORY_CHARS) -> str | None:
+    def blender_scene(self, chat_id: str) -> Path:
+        place = self._entry(chat_id).get("blender_workspace")
+        if not place:
+            raise ChatError("The Blender project could not be found.")
+        return blender_mcp.scene_path(Path(place))
+
+    def blender_preview(self, chat_id: str, run_id: str) -> Path:
+        self._entry(chat_id)
+        if not self.db.query(
+            "SELECT id FROM workflow_run WHERE id = ? AND project = ?", (run_id, self._project(chat_id))
+        ):
+            raise ChatError("Blender preview not found")
+        preview = blender_mcp.preview_path(run_id)
+        if not preview.is_file():
+            raise ChatError("Blender preview not found")
+        return preview
+
+    def history(self, chat_id: str, limit: int = HISTORY_CHARS, current_message: str | None = None) -> str | None:
         """The turns so far, as the model is told them. The oldest are left out when they do not fit."""
         lines: list[str] = []
         for turn in self._runs(chat_id):
@@ -224,11 +301,18 @@ class ChatService:
             room -= len(line)
         dropped = len(lines) - len(kept)
         head = "## The conversation so far\n" + (f"[{dropped} earlier turns are not shown.]\n\n" if dropped else "")
-        return head + "\n\n".join(reversed(kept)) + "\n\nThe message above this section is the new one: answer it."
+        tail = (
+            f"\n\n## Current request (new — answer and act on this now, not the completed turns above)\n{current_message.strip()}"
+            if current_message and current_message.strip()
+            else "\n\nThe message above this section is the new one: answer it."
+        )
+        return head + "\n\n".join(reversed(kept)) + tail
 
     def send(
         self, chat_id: str, message: str, *, model_key: str, workspace: str | None, protect_existing: bool,
         source: dict[str, Any], approval: str, background: str | None = None, read_roots: list[str] | None = None,
+        context_length: ChatContextChoice | None = None, blender: bool = False, images: tuple[str, ...] = (),
+        blender_preset: BlenderPreset | None = None, ecc_ids: list[str] | None = None,
     ) -> RunRecord:
         """Start the turn that answers ``message``. Called when nothing else of this chat is working.
 
@@ -236,14 +320,22 @@ class ChatService:
         about a session, what the team was asked and delivered.
         """
         entry = self._entry(chat_id)
-        context = "\n\n".join(part for part in (background, self.history(chat_id)) if part) or None
+        selected = entry.get("ecc_ids", []) if ecc_ids is None else list(dict.fromkeys(ecc_ids))
+        skill_context, skills_root = ecc.chat_context(selected, message)
+        roots = [*(read_roots or []), *([skills_root] if skills_root else [])]
+        context = "\n\n".join(part for part in (background, self.history(chat_id, current_message=message)) if part) or None
         place = workspace or self.workspace(chat_id)
         record = self.runs.start(
-            self.definition(model_key, entry), message, title=entry["title"], project=self._project(chat_id),
+            self.definition(model_key, {**entry, "context_length": context_length, "blender": blender,
+                                        "blender_preset": blender_preset, "skill_context": skill_context}),
+            message, title=entry["title"], project=self._project(chat_id),
             workspace=place, protect_existing=protect_existing, source=source,
-            context=context, approval=approval, keep_models=True, read_roots=read_roots,
+            context=context, approval=approval, keep_models=True, read_roots=roots, blender_enabled=blender,
+            images=images, blender_review=bool(blender and blender_preset),
         )
         # Where the last message wrote, so the interface can say it and open it.
         self.db.kv_set(self.namespace, chat_id, {**entry, "model_key": model_key, "source": source, "approval": approval,
-                                                 "workspace": place, "updated_at": utcnow()})
+                                                 "workspace": place, "context_length": context_length, "blender": blender,
+                                                 "blender_preset": blender_preset, "ecc_ids": selected,
+                                                 "blender_workspace": place if blender else entry.get("blender_workspace"), "updated_at": utcnow()})
         return record

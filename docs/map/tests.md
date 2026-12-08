@@ -8,8 +8,8 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 |---|---:|---|---|
 | `test_3d_lab.py` | 9 | Additional engines share references/queue and never replace existing gallery models. | api, imagegen |
 | `test_agent_hooks.py` | 15 | The scripts that keep the map and the memory current and stop edits that cannot work (scripts/hooks, .githooks, .claude/settings.json). |  |
-| `test_api.py` | 37 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, core, lmstudio, workflows |
-| `test_arena_api.py` | 22 | The Arena over HTTP: what a run could ask, the models, a run from start to report, the answers, the files, and the questions the person has to answer… | api, arena, core, workflows |
+| `test_api.py` | 45 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, brain, core, lmstudio, workflows |
+| `test_arena_api.py` | 24 | The Arena over HTTP: what a run could ask, the models, a run from start to report, the answers, the files, and the questions the person has to answer… | api, arena, core, lmstudio, workflows |
 | `test_arena_assets.py` | 10 | The pictures and PDFs the suite builds itself: deterministic, readable, and with a truth known exactly. | arena, core |
 | `test_arena_bank.py` | 11 | The question bank, held to account: every question passes its own reference answer, fails its wrong ones, and the packs hold exactly the number of qu… | arena, core |
 | `test_arena_basics.py` | 20 | The Arena's building blocks: the portable random generator, text and number parsing, JSON Schema. | arena, core |
@@ -22,7 +22,7 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_arena_verifiers_data.py` | 23 | The verifiers that read structure: JSON, tool calls, enterprise documents, puzzles. | arena |
 | `test_arena_verifiers_text.py` | 25 | The verifiers that read prose: short answers, numbers, choices, format rules, honesty, injections. | arena |
 | `test_autotune_and_sources.py` | 26 | Automatic context for a model, conversations that outgrow it, and where a run works. | core, lmstudio, workflows |
-| `test_brain.py` | 53 | The Project Brain: storage, search by meaning, words and graph, the project map, what a run records and what it is given. | api, brain, core, lmstudio, workflows |
+| `test_brain.py` | 54 | The Project Brain: storage, search by meaning, words and graph, the project map, what a run records and what it is given. | api, brain, core, lmstudio, workflows |
 | `test_catalog.py` | 35 |  | catalog, core, fit, hardware, lmstudio |
 | `test_clone.py` | 60 | The site cloner: the kit, the agent's tools, the workflow, the question to the person and the studies. | brain, clone, cloud, core, workflows |
 | `test_clone_compose.py` | 28 | The composer: which recipes a Site DNA calls for and why, the prompt it writes, the budget, and the route. | api, clone, core |
@@ -52,24 +52,27 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_hardware.py` | 29 |  | core, hardware |
 | `test_hi3d.py` | 9 | Refinement persistence, queue exclusivity and asset integrity without GPU/WSL/network. | api, core, imagegen |
 | `test_i18n.py` | 11 | Localization of text the core produces, and the accuracy reference table. | arena, core, fit, locales, teams, workflows |
-| `test_imagegen.py` | 52 | The image studio: templates, components, downloads, plans and a full generation. | api, core, imagegen |
+| `test_imagegen.py` | 58 | The image studio: templates, components, downloads, plans and a full generation. | api, core, imagegen |
 | `test_importer.py` | 14 | Importing the files people already have: recognition, placement, idempotency, LoRA conversion. | core, imagegen |
 | `test_lmstudio.py` | 37 | LM Studio integration against a mocked HTTP server and a fake CLI. | core, lmstudio |
 | `test_media_runtime.py` | 11 | Published-hash verification and disk/path safety use HTTP fakes only. | core |
 | `test_model_quirks.py` | 6 | What local models do that the engine has to survive: turns the runtime cannot read, tests in other languages. | core, workflows |
 | `test_project_memory.py` | 18 | The memory of a project for coding agents: what a session leaves behind, the documents it reads, and the MCP server in front of it. | brain, core |
+| `test_qwen4_fast.py` | 6 |  | cloud, core |
 | `test_relayvsr.py` | 13 | Native RelayVSR graph, resource gates and publication use fakes, never CUDA or owner data. | api, core, imagegen |
+| `test_strata_blender.py` | 10 | Offline regression tests for persistent Strata worker and Blender MCP tools. | core, lmstudio, workflows |
 | `test_streaming.py` | 9 | The schema a model is held to, and the text it generates as it is generated. | core, lmstudio, workflows |
 | `test_teams.py` | 37 | Team builder, model sharing and the resource optimizer. | catalog, core, hardware, lmstudio, teams, workflows |
 | `test_tool_loop_guards.py` | 15 | What keeps a tool loop moving: a file read twice, rounds of reading without writing, a small budget for a fix, edits instead of rewrites, and trimmin… | core, workflows |
-| `test_trellis.py` | 14 | 3D pipeline and authenticated API, using fakes without WSL, network or GPU. | api, core, imagegen |
+| `test_trellis.py` | 15 | 3D pipeline and authenticated API, using fakes without WSL, network or GPU. | api, core, imagegen |
 | `test_verification.py` | 26 | Verification workflows: isolation, deterministic checks and the ledger. | core, teams, workflows |
 | `test_video.py` | 31 | Video workflow and lifecycle, without ComfyUI, GPU, network or user data. | api, core, imagegen |
 | `test_video_collections.py` | 4 | Prompt collections: finished videos kept with the prompts that made them. | api, core, imagegen |
 | `test_video_finish.py` | 7 | Finishing contracts without external programs, network, GPU or owner data. | core, imagegen |
+| `test_video_layout.py` | 19 | LTX-2.5 Layout to Render: graph, validation, layout intake and the gated adapter, without ComfyUI or network. | core, imagegen |
 | `test_video_progress.py` | 6 | Video progress belongs to one prompt and never turns socket loss into job failure. | imagegen |
 | `test_video_prompts.py` | 4 | Prompt pairs persist as text, without starting a model or touching owner data. | imagegen |
 | `test_video_setup.py` | 11 | Verified, resumable video model setup and graph progress, using HTTP fakes, never GPU or owner data. | core, imagegen |
 | `test_workflows.py` | 77 | Workflow DSL, validator, tools and the LangGraph engine. | core, teams, workflows |
 
-Front-end tests: `lib/arena.test.ts`, `lib/brainGraph.test.ts`, `lib/cloneSite.test.ts`, `lib/dna.test.ts`, `lib/format.test.ts`, `lib/hooks.test.ts`, `lib/i18n.test.ts`, `lib/imageSampling.test.ts`, `lib/imageSave.test.ts`, `lib/imageView.test.ts`, `lib/liveRun.test.ts`, `lib/masterPrompts.test.ts`, `lib/mirror.test.ts`, `lib/modelFilters.test.ts`, `lib/models.test.ts`, `lib/runSource.test.ts`, `lib/video.test.ts`, `lib/videoSave.test.ts`, `lib/workflow.test.ts`
+Front-end tests: `lib/arena.test.ts`, `lib/brainGraph.test.ts`, `lib/cloneSite.test.ts`, `lib/dna.test.ts`, `lib/format.test.ts`, `lib/hooks.test.ts`, `lib/i18n.test.ts`, `lib/imageSampling.test.ts`, `lib/imageSave.test.ts`, `lib/imageView.test.ts`, `lib/layout.test.ts`, `lib/liveRun.test.ts`, `lib/masterPrompts.test.ts`, `lib/mirror.test.ts`, `lib/modelFilters.test.ts`, `lib/models.test.ts`, `lib/runSource.test.ts`, `lib/video.test.ts`, `lib/videoSave.test.ts`, `lib/workflow.test.ts`

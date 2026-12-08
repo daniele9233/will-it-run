@@ -20,10 +20,10 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from agentfit import branding, doctor, github, i18n
+from agentfit import blender, blender_mcp, branding, doctor, ecc, github, i18n
 from agentfit.api import (
     arena_routes,
     clone_routes,
@@ -36,12 +36,13 @@ from agentfit.api import (
 )
 from agentfit.app import AppServices, get_services
 from agentfit.benchmark import BenchmarkError
+from agentfit.blender_presets import BlenderPreset
 from agentfit.brain import BrainError
 from agentfit.catalog import Alignment, SearchFilters, TaskProfile
 from agentfit.catalog import classify as classify_mod
 from agentfit.catalog.scoring import score_model
 from agentfit.catalog.service import ModelCard, entry_from_installed
-from agentfit.chat import CHAT_WORKFLOW, ChatError, answering_model, session_background
+from agentfit.chat import CHAT_WORKFLOW, ChatContextChoice, ChatError, answering_model, session_background
 from agentfit.cloud import is_cloud
 from agentfit.config import AlignmentPreference
 from agentfit.downloads import DownloadError, DownloadRequest, UnsafeDownload
@@ -52,7 +53,10 @@ from agentfit.i18n import tr
 from agentfit.imagegen.lab import ThreeDLab
 from agentfit.lmstudio import DOWNLOAD_URL, LMStudioError
 from agentfit.logging_setup import get_logger, read_log_tail, redact
+from agentfit.qwen4_fast import KEY as QWEN4_FAST_KEY
 from agentfit.runtime import RuntimeUnavailable
+from agentfit.strata import KEY as STRATA_KEY
+from agentfit.strata_worker import decode_image
 from agentfit.teams import specializations as spec_mod
 from agentfit.teams.builder import TeamError, TeamRequest, plan_to_summary, resolve_model_keys
 from agentfit.workflows import checks as checks_mod
@@ -163,6 +167,12 @@ class ChatBody(BaseModel):
     message: str
     # LM Studio key of the one model that answers.
     model_key: str
+    context_length: ChatContextChoice | None = None
+    blender: bool = False
+    blender_preset: BlenderPreset | None = None
+    images: list[str] = Field(default_factory=list, max_length=4)
+    attachment_labels: list[str] = Field(default_factory=list, max_length=4)
+    ecc_ids: list[str] | None = Field(default=None, max_length=157)
     workspace: str | None = None
     repo_url: str | None = None
     repo_branch: str | None = None
@@ -170,6 +180,10 @@ class ChatBody(BaseModel):
     approval: Literal["ask", "bypass"] = "ask"
     # Written while the chat is answering: wait for that answer, then send.
     queue: bool = False
+
+
+class EccInstallBody(BaseModel):
+    ids: list[str] = Field(max_length=157)
 
 
 class FolderBody(BaseModel):
@@ -246,7 +260,22 @@ def _profile_for(spec_id: str | None, slot: str | None) -> TaskProfile:
 
 def create_app(services: AppServices | None = None) -> FastAPI:
     svc = services or get_services()
-    app = FastAPI(title=f"{branding.APP_NAME} Core", version=branding.APP_VERSION, docs_url=None, redoc_url=None)
+
+    @contextlib.asynccontextmanager
+    async def _lifespan(_: FastAPI):
+        try:
+            yield
+        finally:
+            svc.strata.close()
+            svc.qwen4_fast.close()
+
+    app = FastAPI(
+        title=f"{branding.APP_NAME} Core",
+        version=branding.APP_VERSION,
+        docs_url=None,
+        redoc_url=None,
+        lifespan=_lifespan,
+    )
     app.add_middleware(
         CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["*"], allow_headers=["*"], allow_credentials=False
     )
@@ -931,6 +960,14 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     def chats_list() -> dict[str, Any]:
         return {"chats": svc.chats.list()}
 
+    @app.get("/api/chats/models", dependencies=guard)
+    def chats_models() -> dict[str, Any]:
+        return {"models": [model.model_dump() for model in svc.chat_models()]}
+
+    @app.get("/api/chats/blender", dependencies=guard)
+    def chats_blender() -> dict[str, Any]:
+        return blender_mcp.status()
+
     @app.get("/api/chats/{chat_id}", dependencies=guard)
     def chats_get(chat_id: str) -> dict[str, Any]:
         try:
@@ -938,15 +975,61 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         except ChatError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    @app.get("/api/ecc/catalog", dependencies=guard)
+    def ecc_catalog() -> dict[str, Any]:
+        return ecc.catalog()
+
+    @app.post("/api/ecc/install", dependencies=guard)
+    def ecc_install(body: EccInstallBody) -> dict[str, Any]:
+        try:
+            return ecc.install(body.ids)
+        except (ecc.EccError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     def chat_send(chat_id: str | None, body: ChatBody) -> dict[str, Any]:
         if not body.message.strip():
             raise HTTPException(status_code=400, detail="Write a message.")
+        if body.attachment_labels and len(body.attachment_labels) != len(body.images):
+            raise HTTPException(status_code=400, detail="Attachment labels must match the images.")
+        if body.blender_preset and not body.blender:
+            raise HTTPException(status_code=400, detail=tr("Enable Blender to select a Blender workflow."))
+        requested = body.context_length
+        if body.images and body.model_key != STRATA_KEY:
+            raise HTTPException(status_code=400, detail=tr("Choose Qwen4 Compact with vision to attach images."))
+        if body.blender:
+            if body.model_key != STRATA_KEY:
+                raise HTTPException(status_code=400, detail=tr("Choose Qwen4 Compact to use Blender in Chat."))
+            if blender.find_executable() is None:
+                raise HTTPException(status_code=409, detail=tr("Blender could not be found on this PC."))
         if is_cloud(body.model_key):
-            pass  # called over the Internet; a missing key is reported by the call itself
-        elif not any(m.model_key == body.model_key for m in svc.installed_models()):
-            raise HTTPException(status_code=409, detail="Choose a model that is installed in LM Studio, or a cloud model.")
-        elif not svc.runtime.ensure_server():
-            raise HTTPException(status_code=503, detail="LM Studio's local server is not running and could not be started.")
+            if requested is not None:
+                raise HTTPException(status_code=400, detail=tr("The cloud provider sets this model's context window."))
+        elif body.model_key == STRATA_KEY:
+            strata_model = svc.strata.installed()
+            if strata_model is None:
+                raise HTTPException(status_code=409, detail=tr("The local Qwen4 Strata files are missing."))
+            if (body.images or body.blender_preset) and not strata_model.vision:
+                raise HTTPException(status_code=409, detail=tr("The local Strata image reader is unavailable."))
+            if body.images:
+                try:
+                    for image in body.images:
+                        decode_image(image)
+                except ValueError as exc:
+                    raise HTTPException(status_code=400, detail=tr("Attach up to four PNG or JPEG images, each at most 5 MB.")) from exc
+        elif body.model_key == QWEN4_FAST_KEY:
+            fast_model = svc.qwen4_fast.installed()
+            if fast_model is None:
+                raise HTTPException(status_code=409, detail=tr("The local qwen4_fast files are missing."))
+            if isinstance(requested, int) and fast_model.max_context_length and requested > fast_model.max_context_length:
+                raise HTTPException(status_code=400, detail=tr("The requested context exceeds this model's maximum."))
+        else:
+            model = next((m for m in svc.chat_models() if m.model_key == body.model_key), None)
+            if model is None:
+                raise HTTPException(status_code=409, detail="Choose a model that is installed in LM Studio, or a cloud model.")
+            if isinstance(requested, int) and model.max_context_length and requested > model.max_context_length:
+                raise HTTPException(status_code=400, detail=tr("The requested context exceeds this model's maximum."))
+            if not svc.runtime.ensure_server():
+                raise HTTPException(status_code=503, detail="LM Studio's local server is not running and could not be started.")
         try:
             chat = svc.chats.get(chat_id) if chat_id else svc.chats.create(body.message, body.model_key)
         except ChatError as exc:
@@ -957,6 +1040,11 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             return svc.chats.send(
                 chat["id"], body.message, model_key=body.model_key, workspace=place.workspace,
                 protect_existing=place.protect_existing, source=place.source, approval=body.approval,
+                context_length=requested, blender=body.blender, images=tuple(body.images), blender_preset=body.blender_preset,
+                background=("## Visual attachments in input order\n"
+                            + "\n".join(f"{i}. {' '.join(label.split())[:220]}" for i, label in enumerate(body.attachment_labels, 1))
+                            if body.attachment_labels else None),
+                ecc_ids=body.ecc_ids,
             )
 
         working = svc.chats.active_run(chat["id"])
@@ -968,7 +1056,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 raise HTTPException(status_code=409, detail="This chat is still answering. Stop it, or send the message to wait for it.")
         try:
             run = begin()
-        except (sources.SourceError, RunError) as exc:
+        except (sources.SourceError, RunError, ecc.EccError) as exc:
             if not chat_id:
                 # Nothing was said in it: a chat that could not start is not kept.
                 with contextlib.suppress(ChatError):
@@ -983,6 +1071,32 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     @app.post("/api/chats/{chat_id}/messages", dependencies=guard)
     def chats_message(chat_id: str, body: ChatBody) -> dict[str, Any]:
         return chat_send(chat_id, body)
+
+    @app.get("/api/chats/{chat_id}/blender/preview/{run_id}", dependencies=guard)
+    def chats_blender_preview(chat_id: str, run_id: str) -> FileResponse:
+        try:
+            path = svc.chats.blender_preview(chat_id, run_id)
+        except (ChatError, blender_mcp.BlenderError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/chats/{chat_id}/blender/open", dependencies=guard)
+    def chats_blender_open(chat_id: str) -> dict[str, bool]:
+        try:
+            chat = svc.chats.get(chat_id)
+            project = svc.chats.blender_scene(chat_id)
+        except (ChatError, blender_mcp.BlenderError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if not chat["blender_has_scene"]:
+            raise HTTPException(status_code=404, detail=tr("The Blender project could not be found."))
+        executable = blender.find_executable()
+        if executable is None:
+            raise HTTPException(status_code=409, detail=tr("Blender could not be found on this PC."))
+        try:
+            blender_mcp.open_scene(executable, project)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        return {"opened": True}
 
     @app.delete("/api/chats/{chat_id}", dependencies=guard)
     def chats_delete(chat_id: str) -> dict[str, Any]:
@@ -1149,10 +1263,17 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise _brain_error(exc) from exc
         return {"deleted": memory_id}
 
-    @app.get("/api/brain/projects/{project_id}/graph", dependencies=guard)
-    def brain_graph(project_id: str, limit: int = 160) -> dict[str, Any]:
+    @app.get("/api/brain/projects/{project_id}/graph/sessions", dependencies=guard)
+    def brain_graph_sessions(project_id: str) -> dict[str, Any]:
         try:
-            return svc.brain.graph(project_id, max(10, min(limit, 400))).model_dump()
+            return {"sessions": svc.brain.graph_sessions(project_id)}
+        except BrainError as exc:
+            raise _brain_error(exc) from exc
+
+    @app.get("/api/brain/projects/{project_id}/graph", dependencies=guard)
+    def brain_graph(project_id: str, limit: int = 160, run_id: str | None = None) -> dict[str, Any]:
+        try:
+            return svc.brain.graph(project_id, max(10, min(limit, 400)), run_id=run_id).model_dump()
         except BrainError as exc:
             raise _brain_error(exc) from exc
 

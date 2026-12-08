@@ -53,6 +53,34 @@ def _run(args: list[str], cancelled: Callable[[], bool], directory: Path) -> str
             process.wait()
 
 
+def probe(source: Path) -> dict[str, Any]:
+    """Size, frame rate and the decoded frame count of a video's first stream; unknown values are None."""
+    ffprobe = tools().get("ffprobe")
+    if not ffprobe:
+        raise ValueError(tr("Reading a layout video needs local FFmpeg and FFprobe."))
+    payload = json.loads(_run([str(ffprobe), "-v", "error", "-select_streams", "v:0", "-count_frames",
+                               "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate,nb_read_frames,codec_name",
+                               "-of", "json", str(source)], lambda: False, source.parent))
+    streams = payload.get("streams") or []
+    if not streams:
+        return {"width": None, "height": None, "fps": None, "frames": None, "codec": None}
+    stream = streams[0]
+
+    def rate(text: str | None) -> float | None:
+        try:
+            value = Fraction(text or "")
+        except (ValueError, ZeroDivisionError):
+            return None
+        return float(value) if value else None
+
+    frames = stream.get("nb_read_frames")
+    return {"width": int(stream["width"]) if stream.get("width") else None,
+            "height": int(stream["height"]) if stream.get("height") else None,
+            "fps": rate(stream.get("avg_frame_rate")) or rate(stream.get("r_frame_rate")),
+            "frames": int(frames) if str(frames or "").isdigit() else None,
+            "codec": stream.get("codec_name")}
+
+
 def finish(source: Path, destination: Path, *, seconds: int, source_frames: int,
            cancelled: Callable[[], bool], stage: Callable[[str], None], audio_fps: int | None = None) -> dict[str, Any]:
     executables = tools()

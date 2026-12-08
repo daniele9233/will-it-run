@@ -25,8 +25,8 @@ export function providerGap(provider: CloudProvider): "key" | "list" | null {
   return provider.models.length === 0 ? "list" : null;
 }
 
-export function useModelChoices() {
-  const installed = useLoad(() => api.get<{ models: InstalledModel[] }>("/api/models/installed"));
+export function useModelChoices(installedPath = "/api/models/installed") {
+  const installed = useLoad(() => api.get<{ models: InstalledModel[] }>(installedPath));
   const cloud = useLoad(() => api.get<CloudStatus>("/api/cloud"));
   const local = useMemo(() => (installed.data?.models ?? []).filter((m) => m.type === "llm"), [installed.data]);
   const remote = useMemo(() => (cloud.data?.models ?? []).map(cloudAsInstalled), [cloud.data]);

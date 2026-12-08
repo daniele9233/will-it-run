@@ -26,6 +26,10 @@ from agentfit.cloud.providers import (
     parse_key,
 )
 from agentfit.logging_setup import get_logger, log_event
+from agentfit.qwen4_fast import KEY as QWEN4_FAST_KEY
+from agentfit.qwen4_fast import Qwen4FastChat
+from agentfit.strata import KEY as STRATA_KEY
+from agentfit.strata import StrataChat
 
 log = get_logger("cloud")
 
@@ -254,9 +258,18 @@ class HybridRuntime:
 
     supports_streaming = True
 
-    def __init__(self, local: Any, cloud: CloudService) -> None:
+    def __init__(
+        self,
+        local: Any,
+        cloud: CloudService,
+        *,
+        strata: StrataChat | None = None,
+        qwen4_fast: Qwen4FastChat | None = None,
+    ) -> None:
         self.local = local
         self.cloud = cloud
+        self.strata = strata
+        self.qwen4_fast = qwen4_fast
 
     @property
     def modalities(self) -> Any:
@@ -268,6 +281,10 @@ class HybridRuntime:
     def complete(self, model: str, messages: list[dict[str, Any]], **options: Any) -> dict[str, Any]:
         if is_cloud(model):
             return self.cloud.complete(model, messages, **options)
+        if model == STRATA_KEY and self.strata is not None:
+            return self.strata.complete(messages, **options)
+        if model == QWEN4_FAST_KEY and self.qwen4_fast is not None:
+            return self.qwen4_fast.complete(messages, **options)
         return self.local.complete(model, messages, **options)
 
     def __getattr__(self, name: str) -> Any:

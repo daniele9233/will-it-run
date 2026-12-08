@@ -250,6 +250,13 @@ class RunManager:
         self.db.execute(f"UPDATE workflow_run SET {assignments} WHERE id = ?", (*columns.values(), run_id))
 
     # -- lifecycle ----------------------------------------------------------
+    def forget_workspace_memory(self, workspace: str) -> None:
+        """Remove the Brain that belongs to a deleted chat's private workspace."""
+        if self._brain is not None:
+            project = self._brain.lookup({"kind": "folder"}, workspace)
+            if project is not None:
+                self._brain.forget(project.id)
+
     def start(
         self,
         definition: WorkflowDef,
@@ -266,6 +273,9 @@ class RunManager:
         approval: str = "ask",
         keep_models: bool = False,
         read_roots: list[str] | None = None,
+        blender_enabled: bool = False,
+        images: tuple[str, ...] = (),
+        blender_review: bool = False,
     ) -> RunRecord:
         """Start a run.
 
@@ -294,11 +304,16 @@ class RunManager:
         workspace_path = paths.ensure(paths.workspaces_dir() / run_id) if not workspace else paths.ensure(Path(workspace))
         require = self._require_approval() if callable(self._require_approval) else self._require_approval
         budget = self._vram_budget() if self._vram_budget else None
+        is_chat = definition.workflow.category == "chat"
+        memory_source = source
+        if is_chat and workspace and (source or {}).get("kind", "none") == "none":
+            # Unlike a standalone workflow, a chat reuses its private workspace after reopening.
+            memory_source = {"kind": "folder"}
 
         memory: BrainSession | None = None
         if self._brain is not None:
             try:
-                memory = self._brain.open(run_id, definition, source, workspace_path, task)
+                memory = self._brain.open(run_id, definition, memory_source, workspace_path, task)
             except Exception:
                 # A run never fails because of its memory: it goes on without one.
                 log.exception("the project memory could not be opened for run %s", run_id)
@@ -311,7 +326,8 @@ class RunManager:
                 # What the run does is what its project will remember of it.
                 memory.observe(event_type, payload)
 
-        tool_ctx = tools.ToolContext(workspace=workspace_path, protect_existing=protect_existing,
+        tool_ctx = tools.ToolContext(workspace=workspace_path, protect_existing=protect_existing, blender_enabled=blender_enabled,
+                                     blender_helpers=blender_enabled and blender_review,
                                      read_roots=[Path(r) for r in read_roots or [] if r and Path(r).exists()])
         ctx = RunContext(
             run_id=run_id,
@@ -329,6 +345,9 @@ class RunManager:
             evidence_dir=evidence_path,
             emit_live=lambda event_type, payload: self._emit_live(run_id, event_type, payload),
             brain=memory,
+            images=images,
+            blender_review=blender_enabled and blender_review,
+            chat_request=task if is_chat else "",
         )
         tool_ctx.cancelled = ctx.cancelled.is_set
         tool_ctx.complete = slot_completion(ctx)
@@ -387,6 +406,10 @@ class RunManager:
             if ctx.brain is not None:
                 # The project map is read again when the files changed since the last run.
                 ctx.brain.scan()
+                if ctx.chat_request:
+                    note = ctx.brain.save_chat_note()
+                    if note:
+                        task = f"{task}\n\n## Result of the user's memory request\n{note}"
             graph = compile_workflow(definition, ctx, self.checkpointer)
             config = {"configurable": {"thread_id": run_id}, "recursion_limit": definition.workflow.max_steps}
             payload: Any = {"task": task, "outputs": {}, "routes": {}, "loop_counts": {}, "approvals": {}, "history": [], "ledger": []}

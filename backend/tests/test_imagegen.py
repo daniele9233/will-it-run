@@ -114,6 +114,7 @@ class FakeEngine:
         self._install = Install(root=root, python=Path("python.exe"), models_dir=root / "models", kind="manual")
         self.settings = None
         self.started = 0
+        self.restarted = 0
 
     def install(self, refresh: bool = False) -> Install:
         return self._install
@@ -141,6 +142,10 @@ class FakeEngine:
 
     def stop(self, timeout: float = 15.0) -> dict:
         return {**self.status(), "stopped": True}
+
+    def restart(self, timeout: float = 180.0) -> dict:
+        self.restarted += 1
+        return self.status()
 
 
 def write(path: Path, size: int = 1024) -> Path:
@@ -605,6 +610,112 @@ def test_starting_without_an_install_says_so(monkeypatch) -> None:
         engine.start()
 
 
+def test_restarting_an_idle_external_local_engine_stops_verified_pids_and_starts(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from agentfit.imagegen import engine as eng_mod
+
+    terminated: list[int] = []
+    started: list[float] = []
+    running_state = {"alive": True}
+
+    class FakeProc:
+        def __init__(self, pid: int) -> None:
+            self.pid = pid
+
+        def terminate(self) -> None:
+            terminated.append(self.pid)
+            running_state["alive"] = False
+
+    engine = eng_mod.ComfyEngine(Settings(), EventBus())
+    monkeypatch.setattr(engine, "running", lambda: {"system": {}} if running_state["alive"] else None)
+    monkeypatch.setattr(engine, "client", lambda: SimpleNamespace(queue_state=lambda: {"running": 0, "pending": 0}))
+    monkeypatch.setattr(eng_mod, "_local_comfy_pids", lambda port: [33516, 30184])
+    monkeypatch.setattr(eng_mod.psutil, "Process", FakeProc)
+    monkeypatch.setattr(eng_mod.psutil, "wait_procs", lambda procs, timeout=None: (procs, []))
+    monkeypatch.setattr(engine, "start", lambda *, timeout=180.0: (started.append(timeout), {"running": True})[1])
+
+    result = engine.restart(timeout=60.0)
+    assert result == {"running": True}
+    assert terminated == [33516, 30184]
+    assert started == [60.0]
+
+
+def test_restarting_a_busy_external_engine_refuses_without_killing(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from agentfit.imagegen import engine as eng_mod
+
+    killed: list[int] = []
+    engine = eng_mod.ComfyEngine(Settings(), EventBus())
+    monkeypatch.setattr(engine, "running", lambda: {"system": {}})
+    monkeypatch.setattr(engine, "client", lambda: SimpleNamespace(queue_state=lambda: {"running": 1, "pending": 0}))
+    monkeypatch.setattr(eng_mod, "_local_comfy_pids", lambda port: (killed.append(port), [999])[1])
+
+    with pytest.raises(eng_mod.EngineError, match="running a job started elsewhere"):
+        engine.restart()
+    assert killed == []
+
+
+def test_restarting_a_remote_engine_refuses_without_touching_local_processes(monkeypatch) -> None:
+    from agentfit.imagegen import engine as eng_mod
+
+    settings = Settings()
+    settings.images.comfy_url = "http://192.168.1.50:8188"
+    engine = eng_mod.ComfyEngine(settings, EventBus())
+    monkeypatch.setattr(engine, "running", lambda: {"system": {}})
+
+    with pytest.raises(eng_mod.EngineError, match="another machine"):
+        engine.restart()
+
+
+def test_restarting_an_unidentifiable_external_engine_says_to_close_it(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from agentfit.imagegen import engine as eng_mod
+
+    engine = eng_mod.ComfyEngine(Settings(), EventBus())
+    monkeypatch.setattr(engine, "running", lambda: {"system": {}})
+    monkeypatch.setattr(engine, "client", lambda: SimpleNamespace(queue_state=lambda: {"running": 0, "pending": 0}))
+    monkeypatch.setattr(eng_mod, "_local_comfy_pids", lambda port: [])
+
+    with pytest.raises(eng_mod.EngineError, match="could not be stopped from here"):
+        engine.restart()
+
+
+def test_local_comfy_pids_matches_main_py_and_venv_parent_only(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from agentfit.imagegen import engine as eng_mod
+
+    conns = [
+        SimpleNamespace(status=eng_mod.psutil.CONN_LISTEN, laddr=SimpleNamespace(port=8188), pid=33516),
+        SimpleNamespace(status=eng_mod.psutil.CONN_LISTEN, laddr=SimpleNamespace(port=8188), pid=9999),
+        SimpleNamespace(status=eng_mod.psutil.CONN_LISTEN, laddr=SimpleNamespace(port=9000), pid=7777),
+    ]
+    cmds = {
+        33516: ["python.exe", "main.py", "--port", "8188"],
+        30184: [r"D:\Comfy\.venv\Scripts\python.exe", "main.py", "--port", "8188"],
+        9999: ["node.exe", "server.js"],
+    }
+    parents = {33516: 30184}
+
+    class FakeProc:
+        def __init__(self, pid: int) -> None:
+            self.pid = pid
+
+        def cmdline(self) -> list[str]:
+            return cmds[self.pid]
+
+        def parent(self):
+            return FakeProc(parents[self.pid]) if self.pid in parents else None
+
+    monkeypatch.setattr(eng_mod.psutil, "net_connections", lambda kind="tcp": conns)
+    monkeypatch.setattr(eng_mod.psutil, "Process", FakeProc)
+
+    assert eng_mod._local_comfy_pids(8188) == [33516, 30184]
+
+
 # -- generating -------------------------------------------------------------
 
 
@@ -690,6 +801,12 @@ def test_the_api_starts_the_engine(api) -> None:
     response = api.post("/api/images/engine/start")
     assert response.status_code == 200, response.text
     assert api.services.images.engine.started == 1  # type: ignore[attr-defined]
+
+
+def test_the_api_restarts_the_engine(api) -> None:
+    response = api.post("/api/images/engine/restart")
+    assert response.status_code == 200, response.text
+    assert api.services.images.engine.restarted == 1  # type: ignore[attr-defined]
 
 
 def test_the_api_plans_a_download(api) -> None:

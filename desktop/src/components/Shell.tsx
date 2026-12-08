@@ -1,3 +1,4 @@
+import { version } from "../../src-tauri/tauri.conf.json";
 import {
   Activity,
   BookOpen,
@@ -108,6 +109,9 @@ function Sidebar() {
         ))}
       </div>
       <StatusArea />
+      <p className="shrink-0 border-t border-line px-4 py-2 font-mono text-xs tabular-nums text-ink-2" aria-label={t("App version {version}", { version })}>
+        v{version}
+      </p>
     </nav>
   );
 }

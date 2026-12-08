@@ -1,6 +1,22 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
+import { t } from "../lib/i18n";
 import { cx } from "./ui";
+
+function CodeBlock({ code, language }: { code: string; language: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <figure className="my-1 min-w-0 overflow-hidden rounded-lg border border-line bg-panel">
+      <figcaption className="flex items-center justify-between border-b border-line px-3 py-1 text-xs text-ink-3">
+        <span>{language || t("Code")}</span>
+        <button type="button" className="rounded px-2 py-1 hover:bg-raised" onClick={() => {
+          void navigator.clipboard.writeText(code).then(() => setCopied(true)).catch(() => setCopied(false));
+        }}>{copied ? t("Copied") : t("Copy code")}</button>
+      </figcaption>
+      <pre className="selectable overflow-x-auto px-3 py-2 font-mono text-xs leading-relaxed text-ink"><code>{code}</code></pre>
+    </figure>
+  );
+}
 
 /** Headings, lists, tables, **bold** and `code`: enough for the briefs and reviews the agents write. */
 export function Markdown({ text }: { text: string }) {
@@ -14,6 +30,20 @@ export function Markdown({ text }: { text: string }) {
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = (lines[i] ?? "").trimEnd();
+    const fence = /^\s*(`{3,}|~{3,})\s*([^\s`~]*)/.exec(line);
+    if (fence) {
+      const start = i;
+      const delimiter = fence[1] ?? "```";
+      const code: string[] = [];
+      while (++i < lines.length) {
+        const next = lines[i] ?? "";
+        const closing = next.trim();
+        if (closing.length >= delimiter.length && [...closing].every((character) => character === delimiter[0])) break;
+        code.push(next);
+      }
+      blocks.push(<CodeBlock key={start} code={code.join("\n")} language={fence[2] ?? ""} />);
+      continue;
+    }
     if (line.trim().startsWith("|")) {
       const rows: string[][] = [];
       while (i < lines.length && (lines[i] ?? "").trim().startsWith("|")) {

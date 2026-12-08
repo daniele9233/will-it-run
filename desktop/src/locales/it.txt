@@ -1695,6 +1695,8 @@ Portable ||| Portable
 Portable version ||| Versione portable
 Ready ||| Pronto
 Remove {name} ||| Rimuovi {name}
+Attach images ||| Allega immagini
+Attach up to four PNG or JPEG images, each at most 5 MB. ||| Allega fino a quattro immagini PNG o JPEG da massimo 5 MB ciascuna.
 shared by {n} models ||| condiviso da {n} modelli
 size unknown ||| dimensione sconosciuta
 Some parts have to be placed by hand ||| Alcune parti vanno messe a mano
@@ -2284,6 +2286,24 @@ First frame ||| Primo fotogramma
 Last frame ||| Ultimo fotogramma
 Copy video prompt ||| Copia prompt video
 Prompt copied. ||| Prompt copiato.
+Blender prompt for your LLM ||| Prompt Blender per il tuo LLM
+Shot brief ||| Descrizione dell'inquadratura
+[Describe the subject, camera movement, atmosphere and duration.] ||| [Descrivi il soggetto, il movimento di camera, l'atmosfera e la durata.]
+Build one continuous shot with a single animated camera. Define its trajectory, lens and timing in Blender. Use 24 FPS and the aspect ratio requested in the brief. ||| Costruisci un piano sequenza con una sola camera animata. Definisci traiettoria, lente e timing in Blender. Usa 24 FPS e le proporzioni richieste nella descrizione.
+Prepare a readable blockout and a beauty view from the same camera, with identical frame numbers and framing. Use clear silhouettes and flat colors without motion blur or depth of field in the blockout. Add materials and lighting in the beauty view. ||| Prepara una vista blockout leggibile e una vista beauty dalla stessa camera, con identici frame e inquadratura. Nel blockout usa silhouette chiare e colori piatti, senza motion blur né profondità di campo. Nella vista beauty aggiungi materiali e illuminazione.
+Check close passes, occlusions and contacts. Use the same timeline for the camera, moving objects and any speed changes. Mark key events and bake simulations when needed. ||| Controlla i passaggi ravvicinati, le occlusioni e i contatti. Usa la stessa timeline per la camera, gli oggetti in movimento e i cambi di velocità. Segna gli eventi chiave e fai il bake delle simulazioni quando necessario.
+Save the .blend with its required assets. Export the blockout as a 24 FPS MP4 and the first beauty frame as a PNG from that exact layout frame. Keep the same crop and aspect ratio. ||| Salva il .blend con gli asset necessari. Esporta il blockout in MP4 a 24 FPS e il primo frame beauty in PNG dallo stesso identico frame del layout. Mantieni lo stesso ritaglio e le stesse proporzioni.
+Prompt ready to copy ||| Prompt pronto da copiare
+Copy Blender prompt ||| Copia prompt Blender
+Choose a Blender project ||| Scegli un progetto Blender
+Photorealistic references ||| Riferimenti fotorealistici
+Upload references manually ||| Carica i riferimenti manualmente
+Automatic: first frame ||| Automatico · primo fotogramma
+Automatic: first and last frames ||| Automatico · primo e ultimo fotogramma
+Automatic: first, middle and last frames ||| Automatico · inizio, metà e fine
+Qwen-Image 2.1 edits frames from the layout using the description below. Will It Run feeds them to LTX automatically. ||| Qwen-Image 2.1 modifica i fotogrammi del layout usando la descrizione qui sotto. Will It Run li passa automaticamente a LTX.
+Rendering the Blender blockout. ||| Rendering del blockout Blender.
+Generating photographic references. ||| Generazione dei riferimenti fotografici.
 3. Import and extract 150 frames ||| 3. Importa ed estrai 150 frame
 Download the MP4 from Flow and choose it here. The ZIP includes 150 WebP frames and a manifest for a scroll-linked canvas, up to 1280 × 720. ||| Scarica il file MP4 da Flow e selezionalo qui. Lo ZIP contiene 150 frame WebP e un manifesto per un canvas controllato dallo scroll, fino a 1280 × 720.
 Downloaded MP4 path ||| Percorso del file MP4 scaricato
@@ -2550,3 +2570,110 @@ Video of the collection ||| Video della raccolta
 About this collection ||| Informazioni sulla raccolta
 Saved prompts to show ||| Prompt salvati da mostrare
 Video to show ||| Video da mostrare
+Choose a layout video of at most 300 MB. ||| Scegli un video di layout di al massimo 300 MB.
+Layout to Render ||| Layout to Render
+The layout video sets the camera, the movement and where every object sits; the Look Still sets palette, light and materials. Output frame i is layout frame i. ||| Il video di layout stabilisce la camera, il movimento e la posizione di ogni oggetto; il Look Still stabilisce palette, luce e materiali. Il frame i del risultato è il frame i del layout.
+Layout video (clay or blocking render, 24 FPS) ||| Video di layout (render clay o di blocking, 24 FPS)
+Replace the layout video ||| Sostituisci il video di layout
+Choose the layout video ||| Scegli il video di layout
+Layout video preview ||| Anteprima del video di layout
+Unknown frame rate ||| Frame rate sconosciuto
+Render the layout at 24 FPS: the model follows the layout's own timing. ||| Renderizza il layout a 24 FPS: il modello segue i tempi del layout.
+No size divisible by 64 keeps this layout's shape. Render the layout at 1920 × 1088 or 1024 × 576. ||| Nessuna dimensione divisibile per 64 mantiene le proporzioni di questo layout. Renderizza il layout a 1920 × 1088 o 1024 × 576.
+Look Still (the art-directed first frame) ||| Look Still (il primo frame con la direzione artistica)
+Replace the Look Still ||| Sostituisci il Look Still
+Choose the Look Still ||| Scegli il Look Still
+Look Still ||| Look Still
+Make it from the first frame of the same layout with any image model: same camera, same objects. Do not use the grey clay frame itself. ||| Crealo dal primo frame dello stesso layout con un qualunque modello di immagini: stessa camera, stessi oggetti. Non usare il frame grigio del clay.
+Extra keyframes (optional) ||| Keyframe aggiuntivi (facoltativi)
+At frame ||| Al frame
+Strength ||| Intensità
+Add a keyframe at a frame ||| Aggiungi un keyframe a un frame
+Extra keyframes go after the first frame, inside the clip, in increasing order. ||| I keyframe aggiuntivi vanno dopo il primo frame, dentro la clip, in ordine crescente.
+A mid and a last frame hold the look through longer shots. Render them from the same layout frame. ||| Un frame intermedio e uno finale mantengono l'aspetto nelle inquadrature più lunghe. Ricavali dallo stesso frame del layout.
+Describe the finished first frame ||| Descrivi il primo frame finito
+One or two sentences about what the shot looks like. The camera comes from the layout: do not describe a different movement. ||| Una o due frasi sull'aspetto dell'inquadratura. La camera viene dal layout: non descrivere un movimento diverso.
+Leave out words like clay, Blender or viewport: they describe the tool, not the shot. ||| Evita parole come clay, Blender o viewport: descrivono lo strumento, non l'inquadratura.
+Frames ||| Frame
+Stage 1 at half size (8 steps), x2 latent upscaler, stage 2 at full size (3 steps); CFG 1, euler ancestral. The layout guides both stages. Output: silent MP4 at 24 FPS. ||| Stage 1 a metà dimensione (8 step), upscaler latente x2, stage 2 a dimensione piena (3 step); CFG 1, euler ancestral. Il layout guida entrambi gli stage. Risultato: MP4 muto a 24 FPS.
+Adapter strength ||| Intensità dell'adapter
+Layout strength ||| Intensità del layout
+Memory: the engine offloads weights it cannot keep on the GPU by itself and decodes in tiles. Longer clips and bigger sizes need more memory; if the engine runs out, try fewer frames or 1024 × 576. ||| Memoria: il motore sposta da solo fuori dalla GPU i pesi che non riesce a tenervi e decodifica a tasselli. Clip più lunghe e dimensioni maggiori richiedono più memoria; se il motore la esaurisce, prova meno frame o 1024 × 576.
+Render the layout ||| Renderizza il layout
+The model uses frames on an 8k+1 grid: the last {count} layout frames are left out ({usable} of {frames}). ||| Il modello usa frame su una griglia 8k+1: gli ultimi {count} frame del layout vengono esclusi ({usable} su {frames}).
+LTX 2.5 — Layout to Render: video-to-video. A grey layout animation from Blender or another 3D tool sets the camera and the objects; a Look Still sets the look. It uses the LTX-2.5 files already installed plus the Layout to Render adapter. ||| LTX 2.5 — Layout to Render: da video a video. Un'animazione di layout grigia da Blender o da un altro programma 3D stabilisce camera e oggetti; un Look Still stabilisce l'aspetto. Usa i file LTX-2.5 già installati più l'adapter Layout to Render.
+Gated: accept its conditions on {page} with your Hugging Face account and sign in on this PC with hf auth login. ||| Protetto: accetta le condizioni su {page} con il tuo account Hugging Face e accedi su questo PC con hf auth login.
+App version {version} ||| Versione {version}
+Could not load the FPV sample. ||| Impossibile caricare l’esempio FPV.
+FPV skyscraper flight ||| Volo FPV tra i grattacieli
+9 s · 24 FPS · 3 matched reference frames ||| 9 s · 24 FPS · 3 fotogrammi di riferimento abbinati
+Download Blender project ||| Scarica il progetto Blender
+Context limit unavailable ||| Limite di contesto non disponibile
+Context usage ||| Utilizzo del contesto
+Loaded context window ||| Finestra di contesto caricata
+Context window used ||| Finestra di contesto utilizzata
+Model maximum context ||| Contesto massimo del modello
+Input tokens ||| Token in ingresso
+Output tokens ||| Token in uscita
+Tokens available ||| Token disponibili
+Draft tokens (estimated) ||| Token della bozza (stima)
+Current model call ||| Chiamata in corso
+Last model call ||| Ultima chiamata al modello
+Estimated token usage ||| Utilizzo stimato
+Token usage reported by the runtime ||| Utilizzo riportato dal runtime
+Applies to the next message. ||| Si applica al prossimo messaggio.
+Context window ||| Finestra di contesto
+Blender ||| Blender
+Use Blender automatically when the request needs it ||| Usa Blender automaticamente quando la richiesta lo richiede
+Blender could not be found on this PC. ||| Blender non è stato trovato su questo PC.
+Open scene ||| Apri scena
+Could not open Blender ||| Impossibile aprire Blender
+Reference size for the memory and compatibility estimates in Models. Set a chat's context in Chat. ||| Valore di riferimento per le stime di memoria e compatibilità in Modelli. La finestra della conversazione si sceglie in Chat.
+Blender MCP {version} ready — use Blender automatically when the request needs it ||| Blender MCP {version} pronto — usa Blender automaticamente quando la richiesta lo richiede
+Blender workflow ||| Workflow Blender
+Preview and revise with Qwen4 Vision ||| Genera l’anteprima e rivedi la scena con Qwen4 Vision
+Blender Skills · Archviz ||| Blender Skills · Archviz
+Drovex Technique ||| Tecnica Drovex
+Rendering the camera preview… ||| Rendering dell’anteprima dalla camera…
+The latest camera preview failed. ||| L’ultima anteprima della camera non è riuscita.
+Could not load the Blender preview. ||| Impossibile caricare l’anteprima Blender.
+Blender camera preview ||| Anteprima dalla camera Blender
+Blender camera preview · pass {n} ||| Anteprima Blender · passaggio {n}
+The local Strata image reader is unavailable. ||| Il lettore immagini locale di Strata non è disponibile.
+Activity details ||| Dettagli attività
+Code ||| Codice
+Copy code ||| Copia codice
+Graph scope ||| Ambito del grafo
+Entire project ||| Intero progetto
+Open session graph ||| Apri il grafo della sessione
+Attach up to four photos or videos. Photos must be at most 5 MB. ||| Allega fino a quattro foto o video. Le foto devono pesare al massimo 5 MB.
+Could not read {name}. For video, try MP4 with H.264. ||| Impossibile leggere {name}. Per i video, prova MP4 con H.264.
+Choose Qwen4 Compact with vision to attach photos and videos. ||| Seleziona Qwen4 Compact con Vision per allegare foto e video.
+Attach photos or videos ||| Allega foto o video
+6 frames ||| 6 fotogrammi
+Core ||| Base
+Developer ||| Sviluppo
+Security ||| Sicurezza
+Research ||| Ricerca
+AI Engineering ||| Ingegneria AI
+Full ||| Completo
+Skill ||| Skill
+Command ||| Comando
+AI and agents ||| AI e agenti
+Frontend ||| Frontend
+Backend ||| Backend
+Industry ||| Settori
+Content ||| Contenuti
+Specialized ||| Specialistiche
+ECC skills, agents and commands ||| Skill, agenti e comandi ECC
+Search ECC guides ||| Cerca nel catalogo ECC
+All categories ||| Tutte le categorie
+All types ||| Tutti i tipi
+No matching guides. ||| Nessuna guida corrispondente.
+Unavailable upstream ||| Assente nella versione sorgente
+{n} selected ||| {n} selezionati
+Clear selection ||| Svuota selezione
+Install and use ||| Installa e usa
+Use in chat ||| Usa in chat
+ECC skills ({n}) ||| Skill ECC ({n})
+ECC skills ||| Skill ECC

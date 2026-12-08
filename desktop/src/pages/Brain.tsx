@@ -83,13 +83,14 @@ function MemoryForm({
 }
 
 function MemoryRow({
-  row, open, searched, onToggle, onOpen, onChanged,
+  row, open, searched, onToggle, onOpen, onGraph, onChanged,
 }: {
   row: BrainRow;
   open: boolean;
   searched: boolean;
   onToggle: () => void;
   onOpen: (id: number) => void;
+  onGraph: (id: string) => void;
   onChanged: () => void;
 }) {
   const navigate = useApp((s) => s.navigate);
@@ -195,6 +196,11 @@ function MemoryRow({
                     {row.run.chat ? t("Open the chat it comes from") : t("Open the session it comes from")}
                   </button>
                 )}
+                {memory.run_id && memory.superseded_by === null && (
+                  <button type="button" onClick={() => onGraph(memory.run_id ?? "")} className="text-accent hover:underline">
+                    {t("Open session graph")}
+                  </button>
+                )}
                 <span className="flex-1" />
                 {memory.slot ? (
                   <span>{t("Rewritten from the project's files whenever they change.")}</span>
@@ -231,6 +237,7 @@ function ProjectView({ projectId, onChanged }: { projectId: string; onChanged: (
   const toast = useApp((s) => s.toast);
   const navigate = useApp((s) => s.navigate);
   const [tab, setTab] = useState<"memories" | "graph">("memories");
+  const [graphRun, setGraphRun] = useState("");
   const [kind, setKind] = useState<MemoryKind | null>(null);
   const [text, setText] = useState("");
   const [replaced, setReplaced] = useState(false);
@@ -378,7 +385,7 @@ function ProjectView({ projectId, onChanged }: { projectId: string; onChanged: (
       </header>
 
       {tab === "graph" ? (
-        <BrainGraph projectId={projectId} onOpenMemory={open} />
+        <BrainGraph projectId={projectId} runId={graphRun} onRunChange={setGraphRun} onOpenMemory={open} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-7 py-4">
           <div className="grid max-w-[1100px] gap-3">
@@ -435,6 +442,7 @@ function ProjectView({ projectId, onChanged }: { projectId: string; onChanged: (
                     searched={rows.data?.searched ?? false}
                     onToggle={() => setExpanded(expanded === row.memory.id ? null : row.memory.id)}
                     onOpen={open}
+                    onGraph={(id) => { setGraphRun(id); setTab("graph"); }}
                     onChanged={() => {
                       setExpanded(null);
                       reload();

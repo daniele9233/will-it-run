@@ -202,6 +202,10 @@ Two optional additions go further, only when you use them:
 
 ## Known limits
 
+Blender's scene inspection reads `Scene.blend` from the chat workspace with automatic Python execution disabled.
+The separate Blender Python tool executes model-authored code only after the usual high-risk approval, unless the run
+uses the explicitly selected bypass mode. Its Blender process runs with the current user's filesystem permissions.
+
 - The installer is not code-signed.
 - Tool processes are not sandboxed beyond their working directory.
 - Risk classification is pattern-based. It is a seatbelt, not a guarantee: review

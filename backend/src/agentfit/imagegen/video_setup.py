@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import threading
@@ -20,6 +21,19 @@ class SetupCancelled(Exception):
     pass
 
 
+def hub_token() -> str | None:
+    """The owner's own Hugging Face login (`hf auth login` or HF_TOKEN), only for gated files; never logged."""
+    for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
+        if os.environ.get(name, "").strip():
+            return os.environ[name].strip()
+    home = Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface")
+    try:
+        token = (home / "token").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return token or None
+
+
 def asset_path(root: Path, asset: dict[str, Any]) -> Path:
     target = root / safe_member(asset["folder"]) / safe_member(asset["filename"])
     if not target.resolve().is_relative_to(root.resolve()):
@@ -31,8 +45,11 @@ def verified_asset(root: Path, asset: dict[str, Any]) -> bool:
     try:
         target = asset_path(root, asset)
         info = json.loads(target.with_name(target.name + ".verified.json").read_text(encoding="utf-8"))
+        # A gated file's hash is read from the publisher at download time and kept in its marker.
+        expected = asset["sha256"] or info["sha256"]
         return (target.is_file() and target.stat().st_size == asset["size"]
-                and info["sha256"] == asset["sha256"] and info["revision"] == asset["revision"]
+                and isinstance(expected, str) and len(expected) == 64
+                and info["sha256"] == expected and info["revision"] == asset["revision"]
                 and info["mtime_ns"] == target.stat().st_mtime_ns)
     except (OSError, ValueError, KeyError, TypeError):
         return False
@@ -92,10 +109,40 @@ class VideoModelSetup:
             self.job.update(file=filename, received=total,
                             percent=min(99, int(99 * total / self.job["total"])))
 
+    @staticmethod
+    def _gated_hash(asset: dict[str, Any], client: httpx.Client, token: str) -> str:
+        """The SHA-256 the publisher's Hub API gives for the pinned revision; gated repos hide it without a login."""
+        url = f"https://huggingface.co/api/models/{asset['repo']}/tree/{asset['revision']}"
+        response = client.get(url, headers={"Authorization": f"Bearer {token}"})
+        if response.status_code in (401, 403):
+            raise ValueError(tr("Hugging Face refused {file}: accept its conditions on {page} with the account "
+                                "you signed in with, then start the download again.").format(
+                file=asset["filename"], page=f"https://huggingface.co/{asset['repo']}"))
+        response.raise_for_status()
+        for item in response.json():
+            if item.get("path") == asset["remote_path"]:
+                oid = str((item.get("lfs") or {}).get("oid", ""))
+                if item.get("size") == asset["size"] and len(oid) == 64 and all(c in "0123456789abcdef" for c in oid):
+                    return oid
+                if "*" in oid:  # the Hub masks the hash for an account that has not been granted access
+                    raise ValueError(tr("Hugging Face refused {file}: accept its conditions on {page} with the account "
+                                        "you signed in with, then start the download again.").format(
+                        file=asset["filename"], page=f"https://huggingface.co/{asset['repo']}"))
+        raise ValueError("The publisher did not confirm the size and SHA-256 of the gated file.")
+
     def _download(self, asset: dict[str, Any], client: httpx.Client) -> None:
         self._check_cancel()
         target = asset_path(self.root, asset)
         target.parent.mkdir(parents=True, exist_ok=True)
+        token = None
+        if asset.get("gated"):
+            token = hub_token()
+            if not token or not asset["url"].startswith("https://huggingface.co/"):
+                raise ValueError(tr("{file} is gated on Hugging Face: accept its conditions on {page} with your account, "
+                                    "sign in on this PC with `hf auth login`, then start the download again.").format(
+                    file=asset["filename"], page=f"https://huggingface.co/{asset['repo']}"))
+            if not asset["sha256"]:
+                asset = {**asset, "sha256": self._gated_hash(asset, client, token)}
         if target.is_file() and target.stat().st_size == asset["size"] and digest_file(target) == asset["sha256"]:
             self._stamp(target, asset)
             self._progress(asset["size"], asset["filename"])
@@ -109,7 +156,14 @@ class VideoModelSetup:
             offset = 0
         self._progress(offset, asset["filename"])
         if offset != asset["size"]:
-            with client.stream("GET", asset["url"], headers={"Range": f"bytes={offset}-"} if offset else {}) as response:
+            headers = {"Range": f"bytes={offset}-"} if offset else {}
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+            with client.stream("GET", asset["url"], headers=headers) as response:
+                if asset.get("gated") and response.status_code in (401, 403):
+                    raise ValueError(tr("Hugging Face refused {file}: accept its conditions on {page} with the account "
+                                        "you signed in with, then start the download again.").format(
+                        file=asset["filename"], page=f"https://huggingface.co/{asset['repo']}"))
                 response.raise_for_status()
                 if response.status_code == 206:
                     if not response.headers.get("content-range", "").startswith(f"bytes {offset}-"):
@@ -155,7 +209,8 @@ class VideoModelSetup:
                 target = asset_path(self.root, asset)
                 if verified_asset(self.root, asset):
                     continue
-                if target.is_file() and target.stat().st_size == asset["size"] and digest_file(target) == asset["sha256"]:
+                if (asset["sha256"] and target.is_file() and target.stat().st_size == asset["size"]
+                        and digest_file(target) == asset["sha256"]):
                     self._stamp(target, asset)
                     continue
                 partial = target.with_name(target.name + ".partial")
@@ -216,14 +271,35 @@ class KeyframeModelSetup(VideoModelSetup):
             return None
         return install.root / "custom_nodes" / safe_member(self.custom_node[0])
 
+    def _bundled(self) -> Path | None:
+        """A node that ships with Will It Run (data/comfy_nodes/<name>) instead of a pinned git repository."""
+        if self.custom_node is None or self.custom_node[1] != "bundled":
+            return None
+        return Path(__file__).parent / "data" / "comfy_nodes" / safe_member(self.custom_node[0])
+
     def _source_ready(self) -> bool:
         if self.custom_node is None:
             return True
         node_dir = self._node_dir()
-        return node_dir is not None and (node_dir / "__init__.py").is_file()
+        if node_dir is None or not (node_dir / "__init__.py").is_file():
+            return False
+        bundled = self._bundled()
+        # a bundled node is ready only when the engine has exactly the files this version of the app ships
+        return bundled is None or all((node_dir / f.name).is_file() and (node_dir / f.name).read_bytes() == f.read_bytes()
+                                      for f in bundled.iterdir() if f.is_file())
 
     def prepare(self) -> None:
         if self.custom_node is None or self._source_ready():
+            return
+        bundled = self._bundled()
+        if bundled is not None:
+            node_dir = self._node_dir()
+            if node_dir is None:
+                raise ValueError(tr("ComfyUI was not found on this PC."))
+            node_dir.mkdir(parents=True, exist_ok=True)
+            for source in bundled.iterdir():
+                if source.is_file():
+                    shutil.copyfile(source, node_dir / source.name)
             return
         name, repo, revision = self.custom_node
         node_dir = self._node_dir()

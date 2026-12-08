@@ -392,12 +392,20 @@ def origin(tmp_path) -> Path:
 
 
 def local_runner(origin: Path):
-    """Runs real git, with the GitHub address swapped for the repository on disk."""
+    """Run real Git against a local bundle without spawning Git for Windows' shell."""
     seen: list[list[str]] = []
+    bundle = origin.with_suffix(".bundle")
 
     def run(args: list[str], cwd: Path | None, timeout: float) -> subprocess.CompletedProcess[str]:
         seen.append(list(args))
-        real = [origin.as_uri() if a == "https://github.com/octocat/Hello-World.git" else a for a in args]
+        real = list(args)
+        if args[0] in ("clone", "pull"):
+            git("bundle", "create", str(bundle), "main", "HEAD", cwd=origin)
+        if args[0] == "clone":
+            # Bundle transport does not support shallow fetch. Keep asserting the original flags above the transport.
+            depth = real.index("--depth")
+            del real[depth:depth + 2]
+            real[-2] = str(bundle)
         return sources._run_git(real, cwd, timeout)
 
     run.seen = seen  # type: ignore[attr-defined]
@@ -407,7 +415,7 @@ def local_runner(origin: Path):
 def test_a_repository_is_cloned_once_and_then_reused(tmp_path, origin):
     runner = local_runner(origin)
     base = tmp_path / "repos"
-    first = sources.checkout("https://github.com/octocat/Hello-World", base=base, runner=runner)
+    first = sources.checkout("https://github.com/octocat/Hello-World", base=base, runner=runner, credentials=list)
     assert first.cloned and first.path == base / "octocat__hello-world" and (first.path / "README.md").read_text(encoding="utf-8") == "# Demo\n"
     # The address reaches git after "--", as one argument: it cannot be read as an option.
     clone = runner.seen[0]
@@ -417,12 +425,12 @@ def test_a_repository_is_cloned_once_and_then_reused(tmp_path, origin):
     (origin / "NEW.md").write_text("new\n", encoding="utf-8")
     git("add", ".", cwd=origin)
     git("commit", "-q", "-m", "second", cwd=origin)
-    again = sources.checkout("https://github.com/octocat/Hello-World", base=base, runner=runner)
+    again = sources.checkout("https://github.com/octocat/Hello-World", base=base, runner=runner, credentials=list)
     assert not again.cloned and again.note == "Updated the copy from an earlier run." and (again.path / "NEW.md").exists()
 
     # A copy the agents changed is left exactly as it is.
     (again.path / "README.md").write_text("# Changed by an agent\n", encoding="utf-8")
-    kept = sources.checkout("https://github.com/octocat/Hello-World", base=base, runner=runner)
+    kept = sources.checkout("https://github.com/octocat/Hello-World", base=base, runner=runner, credentials=list)
     assert "Not updated from GitHub" in kept.note
     assert (kept.path / "README.md").read_text(encoding="utf-8") == "# Changed by an agent\n"
 
@@ -448,7 +456,7 @@ def test_a_place_is_resolved_from_a_folder_a_repository_or_nothing(tmp_path, ori
     assert sources.resolve(folder=str(project), protect_existing=False).protect_existing is False
 
     def clone(url: str, branch: str | None) -> sources.Checkout:
-        return sources.checkout(url, branch, base=tmp_path / "repos", runner=local_runner(origin))
+        return sources.checkout(url, branch, base=tmp_path / "repos", runner=local_runner(origin), credentials=list)
 
     repo = sources.resolve(repo_url="https://github.com/octocat/Hello-World", folder=str(project), clone=clone)
     assert repo.source["kind"] == "github" and repo.source["url"] == "https://github.com/octocat/Hello-World"

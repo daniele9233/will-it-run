@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from agentfit.i18n import tr
-from agentfit.imagegen import eros_max, ltx25, minimax_h3, pi_h3
+from agentfit.imagegen import eros_max, ltx25, ltx25_layout, minimax_h3, pi_h3
 
 DEFAULT = minimax_h3.KEY
 
@@ -28,13 +28,15 @@ class VideoProfile:
     min_seconds: int = 5
     turbo_steps: int | None = None
     recommended_vram_gb: int = 24
+    max_side: int = 1408  # the generation sizes each profile was tested at; Layout to Render publishes 1920x1088
 
     def frames_for(self, seconds: int) -> int:
         count = seconds * self.fps
         return count + (self.frame_offset - count) % self.frame_stride
 
     def requirements(self) -> list[tuple[str, str, str]]:
-        module = {"minimax-h3": minimax_h3, "pi-h3": pi_h3, "eros-max": eros_max, "ltx25": ltx25}[self.family]
+        module = {"minimax-h3": minimax_h3, "pi-h3": pi_h3, "eros-max": eros_max, "ltx25": ltx25,
+                  "ltx25-layout": ltx25_layout}[self.family]
         return [(a["role"], a["filename"], a["folder"]) for a in module.assets()]
 
 
@@ -53,9 +55,16 @@ PROFILES = (
     VideoProfile(ltx25.KEY, "LTX-2.5 · two-stage · INT8", "ltx25", fps=ltx25.FPS, steps=8,
                  size_multiple=64, width=1280, height=704, frame_stride=8, frame_offset=1,
                  max_images=ltx25.MAX_IMAGES, supports_text_to_video=True),
+    # Video-to-video: a grey layout animation plus a Look Still; the base files are the LTX-2.5 ones above.
+    VideoProfile(ltx25_layout.KEY, "LTX 2.5 — Layout to Render · INT8", "ltx25-layout", fps=ltx25_layout.FPS, steps=8,
+                 size_multiple=64, width=1024, height=576, frame_stride=8, frame_offset=1,
+                 max_images=1 + ltx25_layout.MAX_KEYFRAMES, input_mode="layout", min_seconds=3, max_side=1920,
+                 recommended_vram_gb=16),
 )
-# Folder of each family under D:\Models\video. pi-H3 and 10Eros-Max share the MiniMax H3 folder (encoder and VAEs).
-FOLDERS = {"minimax-h3": "minimaxh3", "pi-h3": "minimaxh3", "eros-max": "minimaxh3", "ltx25": "ltx25"}
+# Folder of each family under D:\Models\video. pi-H3 and 10Eros-Max share the MiniMax H3 folder (encoder and VAEs);
+# Layout to Render shares the LTX-2.5 folder and adds only its adapter under loras/.
+FOLDERS = {"minimax-h3": "minimaxh3", "pi-h3": "minimaxh3", "eros-max": "minimaxh3", "ltx25": "ltx25",
+           "ltx25-layout": "ltx25"}
 
 
 def profile(key: str) -> VideoProfile:
@@ -69,7 +78,7 @@ def assets() -> list[dict]:
     """Pinned URLs, byte lengths and SHA-256, verified against the publishers' Hub trees."""
     seen: set[tuple[str, str]] = set()
     result: list[dict] = []
-    for item in minimax_h3.assets() + pi_h3.assets() + eros_max.assets() + ltx25.assets():
+    for item in minimax_h3.assets() + pi_h3.assets() + eros_max.assets() + ltx25.assets() + ltx25_layout.assets():
         key = (item["folder"], item["filename"])
         if key not in seen:
             seen.add(key)

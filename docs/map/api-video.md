@@ -4,7 +4,7 @@
 
 All under the token guard of `api/server.py`; the other files are listed in `api.md`.
 
-## `api/video_routes.py` (25)
+## `api/video_routes.py` (26)
 
 | Method | Path | Handler | What it does |
 |---|---|---|---|
@@ -19,6 +19,7 @@ All under the token guard of `api/server.py`; the other files are listed in `api
 | POST | `/api/videos/gallery/{video_id}/save` | `videos_save` | Copy the MP4 to the destination chosen in the desktop Save dialog. |
 | POST | `/api/videos/generate` | `videos_generate` |  |
 | POST | `/api/videos/jobs/{job_id}/cancel` | `videos_cancel` |  |
+| POST | `/api/videos/layout` | `videos_layout` | Hand a layout video to the engine and say its size, frame rate and the frames the model will use. |
 | POST | `/api/videos/models/{model_key}/setup` | `video_model_setup` |  |
 | POST | `/api/videos/models/{model_key}/setup/cancel` | `video_model_setup_cancel` |  |
 | GET | `/api/videos/prompts` | `videos_prompts` |  |

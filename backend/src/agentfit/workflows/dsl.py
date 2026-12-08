@@ -72,6 +72,8 @@ class ModelSlot(BaseModel):
     # than the free VRAM holds) and decides by itself what stays loaded. ``context_length``
     # and ``loading_policy`` are then ignored.
     auto_tune: bool = False
+    # A manually chosen chat size should replace a previously loaded larger window.
+    prefer_requested_context: bool = False
     vram_gb: float | None = None
     purpose: str = ""
     # Optional stand-in for requests that do not fit ``context_length``: usually the same

@@ -6,11 +6,11 @@ The Project Brain: the permanent memory of each project.
 
 - Depends on: `core`
 - Used by: `api`, `core`, `workflows`
-- Tests that import it: `test_brain.py`, `test_clone.py`, `test_project_memory.py`
+- Tests that import it: `test_api.py`, `test_brain.py`, `test_clone.py`, `test_project_memory.py`
 
 | File | Lines | What it is | Public symbols | Tests |
 |---|---:|---|---|---|
-| `brain/capture.py` | 339 | What a run leaves in the Project Brain, worked out from what happened in it. | **Draft**, **Recorder**, final_text() | test_brain.py |
+| `brain/capture.py` | 340 | What a run leaves in the Project Brain, worked out from what happened in it. | **Draft**, **Recorder**, final_text() | test_brain.py |
 | `brain/codemap.py` | 273 | The project map: how the code is laid out, read from the files themselves. | **FileInfo**, **CodeMap**, signature_of(), scan(), overview() | test_brain.py |
 | `brain/docs_import.py` | 52 | Bring the project's own decisions and lessons into its memory, from the documents where people and models write them. | sections(), import_docs() | test_project_memory.py |
 | `brain/embed.py` | 222 | Embeddings: the vectors semantic search compares. | **Embedder**, **NoEmbedder**, **RuntimeEmbedder**, within(), prefixes(), choose_model() | test_brain.py |
@@ -20,6 +20,6 @@ The Project Brain: the permanent memory of each project.
 | `brain/mcp_server.py` | 59 | The project's memory as a Model Context Protocol server, for any coding agent: Claude Code, LM Studio, Cursor, Codex. | build_server(), serve() | test_project_memory.py |
 | `brain/models.py` | 107 | Data types of the Project Brain. | **Project**, **Memory**, **Hit**, **SearchResult**, **EmbedStatus**, **GraphNode**, **GraphEdge**, **Graph** | test_brain.py |
 | `brain/search.py` | 314 | Finding the few memories a question needs. | **Searcher**, embed_text() |  |
-| `brain/service.py` | 729 | The Project Brain: the permanent memory of each project, and how a run uses it. | **BrainError**, **BrainService**, **BrainSession**, project_identity(), render_entry(), how_searched(), recall_text(), remember_text() | test_brain.py, test_clone.py |
-| `brain/store.py` | 396 | Where the Project Brain is kept: tables in Will It Run's SQLite file. | **BrainStore**, memory_node(), entity_node(), project_id_for() |  |
+| `brain/service.py` | 756 | The Project Brain: the permanent memory of each project, and how a run uses it. | **BrainError**, **BrainService**, **BrainSession**, project_identity(), render_entry(), how_searched(), recall_text(), remember_text() | test_api.py, test_brain.py, test_clone.py |
+| `brain/store.py` | 415 | Where the Project Brain is kept: tables in Will It Run's SQLite file. | **BrainStore**, memory_node(), entity_node(), project_id_for() |  |
 | `brain/text.py` | 146 | Words and vectors: what keyword search and semantic search are computed from. | terms(), stem(), stems(), shared(), index_text(), match_query(), content_hash(), clean_path(), looks_like_path() +4 more | test_brain.py |

@@ -1,5 +1,71 @@
 # Decisions
 
+## Qwen4 in Chat, Blender and Arena
+
+Qwen4 Compact accepts image attachments when the local Strata engine advertises vision and the
+matching Vision component is installed. Chat passes PNG or JPEG attachments to the current run
+and they stay available through its Blender tool calls. The Strata worker gives request-local
+image files to the native CPU reader, leaving the GPU for the language model. Earlier turns
+are represented by their text transcript.
+
+Strata uses the installed Qwen4 template and tool-call parser. The regular chat workflow receives structured calls,
+so file tools write into the connected workspace and events and approvals follow the same path as other models.
+Chat enables the bundled Blender MCP tools when Qwen4 Compact and Blender are available. The tool opens the
+workspace's `Scene.blend` with auto-execution disabled, or starts an empty scene. Successful changes are saved first
+to a temporary file and then replace `Scene.blend`. Blender Python goes through the high-risk approval flow. The
+chat can open the saved scene in Blender. `WILLITRUN_BLENDER` overrides executable discovery for both Chat and Video.
+
+With Qwen4 Vision available, the Blender selector also offers Blender Skills · Archviz and Drovex Technique.
+The first guides scale, camera, materials and architectural detail. The second guides procedural construction,
+motivated lighting and atmosphere. Both apply to the scene described in the current message. After a successful
+Blender edit, Will It Run renders the camera in a separate CPU process. For animations it samples the start,
+middle and end and reports the frame numbers, camera positions and duration. The latest preview appears in the
+chat and returns to Qwen4 with any original references. Up to three saved passes allow feedback without
+unbounded rendering. The existing permission setting continues to apply to every generated Python call.
+
+Arena discovers the runnable Compact model just like Chat and uses the fixed context leased for the challenge.
+The PLE table is hidden from both lists. Earlier Arena runs retain the model that was selected when they were created.
+The model picker reports all loaded instances, including embedding models, so the existing unload consent is visible
+whenever the runner requires it.
+
+## Context usage in single chat
+
+The chat shows the context window granted for the current model call and the
+tokens in that call. During generation the counts are estimates. Runtime usage
+replaces them when the model reports it. Each tool round begins a new model call,
+so adding token usage across rounds would overstate how full a single context
+window is. The draft count is shown separately.
+
+Single chat can request a context window per turn. Qwen4 Compact defaults to
+512K and offers automatic 32K, 64K, 128K, 256K and 512K based on the tokenized
+prompt and output budget. Auto reuses the loaded window while the request fits.
+LM Studio loads toward the requested size within its model
+and memory limits. The default context length in Settings remains the input
+for catalog fit estimates.
+
+## 0.4.13 — Qwen4 Compact in Chat
+
+Chat replaces the PLE table entry with the installed Qwen4 Compact Strata model.
+The old key remains valid for saved conversations. Strata opens its native
+runtime on demand, counts exact prompt tokens against the fixed 524,288-token
+context, streams text through the existing chat run, and releases GPU memory
+when the request finishes or is cancelled. It uses its isolated tokenizer and
+engine and accepts no tool or structured-output requests. LM Studio still
+provides the other local chat models.
+
+## 0.4.12 — Layout to Render and the local 3D runtime
+
+Layout to Render offers a bundled nine-second FPV shot or an uploaded layout. The bundled
+shot uses an MP4 layout and three Qwen-Image references made from the same Blender camera. Its
+reference frames are 0, 108 and 216 at 24 FPS. The default resolution is 1024 × 576 for
+a 16 GB GPU. The preview is a completed LTX render. Custom guides, camera layout settings and direct Blender import remain
+under Advanced settings.
+
+The sidebar uses the packaged Tauri version. The core and desktop version are advanced
+together in the local build. TRELLIS.2 prefers the saved WSL distribution and checks
+other registered distributions for a complete installation when the saved one fails.
+The installer persists the selected distribution only after verifying the model weights.
+
 ## 2026-11-22 - pi-H3 DWD added alongside MiniMax H3 FL2VA for direct comparison
 
 Added `pi-h3-dwd` (`imagegen/pi_h3.py`, `data/pi_h3_assets.json`) as a separate video profile
@@ -858,3 +924,120 @@ give a different file and checksum). It was installed over 0.4.5 with `/S` after
 installed core's health endpoint returns `ok: true` and version 0.4.7, and the same installed core, started aside
 with a test token and a scratch data folder, lists four video models (MiniMax H3 FL2VA, pi-H3 DWD, 10Eros-Max,
 LTX-2.5) with verified weights and Text-to-Video on every one. The window of the app itself was not looked at.
+
+## 2026-11-27 - LTX 2.5 Layout to Render is a fifth video profile, not a mode of the keyframe one
+
+The owner asked for the LTX-2.5 22B IC-LoRA Layout to Render model, to turn Blender scenes into video. It is video to
+video (a grey layout clip plus a Look Still), so it has its own profile `ltx25-layout-to-render`
+(`imagegen/ltx25_layout.py`), input mode `layout`, and none of the keyframe profile's options (no Full HD finishing, no
+negative prompt, no Turbo, no slow motion): the output follows the layout's timing and is silent. Every base file is
+the LTX-2.5 one already installed, in the same folder; only the 1.31 GB adapter is new.
+
+- The adapter's repository is gated. The setup uses the owner's own Hugging Face login, sends it only to huggingface.co,
+  and reads the file's SHA-256 from the Hub API for the pinned revision at download time (the API masks it, with
+  asterisks, for an account that was not granted access, which is also how the app tells "not granted" from "wrong
+  hash"). The manifest holds a null hash and `gated: true`; a gated asset is never trusted without that check.
+- One tiny ComfyUI node ships with the app (`data/comfy_nodes/WillItRun-LTX`) instead of installing Lightricks'
+  ComfyUI-LTXVideo, which needs five Python packages the engine's environment lacks (including OpenImageIO). It differs
+  from the core `LTXVAddGuide` in one thing: a negative frame index is a RoPE position before the clip (the Look Still at
+  -1), not "counted from the end". The setup copies it and compares it byte for byte.
+- The layout is measured with ffprobe when it is uploaded (`POST /api/videos/layout`) and the generator refuses one it
+  has not measured: wrong frame rate, fewer frames than asked, a size that would stretch it. Sizes up to 1920 are allowed
+  for this profile only (`VideoProfile.max_side`), the model card's 1920 x 1088.
+- The first graph was written from the model card because the official workflow JSON is gated too. It was wrong in two
+  places (Look Still pasted in frame 0 instead of the RoPE -1 guide; a joint audio latent) and was corrected the day
+  access was granted; the docs say so. Verified: 33, 73 and 97 frames really generated and measured (see
+  `docs/VIDEO_STUDIO.md`). Not committed; the installed app has none of this until it is rebuilt.
+
+## 2026-12-05 - Prepare photographic guides inside the Layout to Render job
+
+The same cancellable video job exports a selected Blender scene when needed,
+extracts exact frames from the layout, edits them through an installed Qwen-Image
+workflow, then runs LTX with those guides. Later edits get the first photograph
+as a style reference and their own layout frame as the spatial reference. Keep
+the camera's 24 FPS timing and record the actual image model, input files and
+anchor indices with the video. Keep the existing manual guides available.
+
+## 2026-12-06 - Persistent Strata worker and hardened Blender MCP for Qwen4 chat
+
+`StrataChat` (`backend/src/agentfit/strata.py`, `strata_worker.py`) runs one persistent
+`strata_worker.py --serve` process that loads the Qwen4 tokenizer once and keeps one
+resident `strata-q4-lite.exe --serve` engine alive across consecutive chat turns and tool
+rounds. Requests remain strictly serialized under `StrataChat._gpu`. Startup uses
+`--kv int8` (avoiding `strata-q4-lite` 0.1.75.1's `q4_0` illegal memory access when
+elastic KV grows during decode), passes `--ram-reserve-mib` (20% of physical RAM), and
+falls back through a higher reserve and `--ram-budget-mib 128` if WDDM pinned-memory
+allocation fails before `READY`. Fatal CUDA `ERR` responses tear down the resident engine
+immediately so retries start clean instead of hitting `Broken pipe`. When vision weights
+are installed, `--vision <file> --vision-device cpu` is attached at startup (0 MiB VRAM
+reserved) so text and image turns share the same resident process. Mid-generation
+cancellation sends `STOP` to the live engine without discarding it; idle timeout (default
+10 minutes), LM Studio model swaps (`ModelManager._swap`), FastAPI lifespan shutdown,
+`atexit`, and Windows Job Objects (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) guarantee clean
+VRAM/RAM release even on hard process termination.
+
+`blender_mcp.py` stays on the in-process MCP SDK `MCPServer`/`Client` transport with
+automatic lifecycle management, exposes detected Blender version and readiness through
+`GET /api/chats/blender`, propagates real `BlenderError` messages via `MCPToolError`,
+strips accidental outer Markdown code fences before `compile()`, retries atomic
+`Scene.blend` replacement briefly on Windows file locks, and returns a structured post-save
+scene summary alongside `blender_scene_info`. `chat.py` restates the active turn at the end
+of multi-turn history so follow-up Blender edits consistently inspect and modify `Scene.blend`.
+
+## 2026-12-07 - Reuse the chat workspace for memory and skill discovery
+
+A chat without a selected project now opens the Brain keyed to its persistent workspace.
+Chats using a selected project continue to share that project's Brain. Explicit notes are
+written as user entries directly by the app. A successful Blender save enters the recorder
+through verified tool metadata.
+
+The chat discovers workspace `SKILL.md` files in conventional skill locations and ordinary
+cloned packs. It uses guide names and paths to match the current request, injects a bounded
+amount of guide text, and refreshes the guides after tools that can install or modify them.
+Linked documents remain available through existing file tools and tool permission rules.
+
+## 2026-12-07 - Chat replies, visual attachments and selected ECC guides
+
+Chat renders the model's Markdown as the main reply, with fenced code copyable and
+diagnostic tool activity collapsed. The composer accepts dropped photos and videos
+with Qwen4 Vision. WebView2 decodes a video locally into a sheet of six timestamped
+frames sent through the existing vision input. The original video and audio are not
+part of the model request.
+
+The ECC picker uses the upstream skills catalog and profiles. Install reads guides and
+text references from a pinned Git revision into the local app data. Selected guides
+are available to a chat through its system context and read-only file tools. Agents and
+commands are applied as guidance in Will It Run's existing runtime. The upstream hook
+runner, MCP configurations and installers stay outside that runtime.
+
+## 2026-12-08 - qwen4_fast as a second local chat engine
+
+`qwen4_fast.py` adds the native C++/CUDA `qwen4_fast_iq` engine as a local Chat
+model next to Strata. The weights and the source checkout live outside the
+repository, by default under `D:/Models/qwen4_fast`; the path can be moved with
+`WILLITRUN_QWEN4_FAST_DIR`. The service starts the checkout's
+`tools/serve.py` on a free loopback port, waits for `/health`, and talks to its
+OpenAI-compatible `/v1/chat/completions` route with streaming enabled.
+
+The model is listed first in `AppServices.chat_models()` (Chat and the Arena),
+but it is deliberately not added to `installed_models()`: the Models page and
+its LM Studio cards stay LM Studio-only, exactly as they are for Strata. The
+context is fixed at 16K with INT8 KV, because the 15.0 GB IQ3_XXS trunk plus
+the 11.5 GB PLE table leaves no room for a larger window on a 16 GB card. Chat
+slots use `KEEP_LOADED` so the engine stays warm between turns; an idle timer
+(default 10 minutes) and the FastAPI lifespan, the CLI parent watch and
+`atexit` release it. `ModelManager` treats it like Strata when measuring VRAM
+for an LM Studio swap and when a run ends.
+
+The engine has no per-request cancel endpoint. A Stop or a broken stream
+therefore unloads the server process tree; the next turn cold-starts the engine
+instead of leaving it generating into a closed socket. The trade-off is a
+slower next answer after Stop, not a wrong one.
+
+The Windows/sm_89 build also needed a local engine patch: the 64-token MoE
+prefill tile (`k_moe_gu_silu_q8_pf`) reads out of bounds for any prefill batch
+above 16 tokens, so the 16 GB tier now uses `pf_chunk = 16` and `d_out_ids` is
+sized for `max(pf_chunk, max_verify_T)`. Decode is measured at 187 tok/s on
+prose, 329 on code and 396 on JSON; prefill is about 850–1,010 tok/s. The
+README's full-prefill speed needs an upstream kernel fix, not a configuration
+change.

@@ -1,21 +1,29 @@
-import { FolderGit2, FolderOpen, MessageSquarePlus, Square, Trash2 } from "lucide-react";
+import { Box, ExternalLink, FolderGit2, FolderOpen, ImagePlus, MessageSquarePlus, Square, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CloudModelsLink, ModelOptions } from "../components/ModelOptions";
+import { EccPicker } from "../components/EccPicker";
+import { Markdown } from "../components/Markdown";
 import { RunComposer } from "../components/RunComposer";
 import { Button, EmptyState, IconButton, Note, Select, SkeletonRows, StatusDot, cx } from "../components/ui";
-import { api } from "../lib/api";
+import { api, mediaBlob } from "../lib/api";
+import { attachmentKind, encodeAttachment, MEDIA_ACCEPT, validAttachment } from "../lib/chatMedia";
 import { retryText, timeAgo } from "../lib/format";
 import { errorMessage, useBus, useInterval, useLoad } from "../lib/hooks";
 import { t } from "../lib/i18n";
-import { useModelChoices } from "../lib/models";
+import { isCloudKey, useModelChoices } from "../lib/models";
 import { repoName, sourceFromEvent, sourcePayload, type ApprovalMode, type RunSource } from "../lib/runSource";
 import { useApp } from "../lib/store";
-import type { ChatDetail, ChatInfo, ChatTurn, CloudProvider, InstalledModel, PendingApproval, RunEvent } from "../lib/types";
-import { ApprovalCard, LiveBlock, RecalledLine, SavedLine, SwitchLine, ToolCard, type LiveText } from "./Sessions";
+import type { BlenderPreset, ChatBlenderStatus, ChatDetail, ChatInfo, ChatTurn, CloudProvider, InstalledModel, PendingApproval, RunEvent } from "../lib/types";
+import { ApprovalCard, RecalledLine, SavedLine, SwitchLine, ToolCard, type LiveText } from "./Sessions";
 
 const TERMINAL = new Set(["completed", "failed", "rejected", "cancelled", "retry_limit", "no_route", "blocked"]);
 const MODEL_KEY = "agentfit.chat.model";
+const CONTEXT_WINDOWS = [32768, 65536, 131072, 262144, 524288];
+const STRATA_KEY = "qwen4-35b-a3b-strata";
+const tokenFormat = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+const percentFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+const fullTokenFormat = new Intl.NumberFormat();
 
 function rememberedModel(): string {
   try {
@@ -56,11 +64,52 @@ function turnItems(events: RunEvent[]): { key: string; kind: TurnItemKind; event
   return items;
 }
 
+function BlenderTurnPreview({ chatId, turn }: { chatId: string; turn: ChatTurn }) {
+  const latest = turn.events.findLast((event) => event.type === "blender.preview");
+  const rendered = turn.events.findLast((event) => event.type === "blender.preview" && event.payload.status === "success");
+  const version = rendered?.seq;
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (version == null) return;
+    let active = true;
+    let objectUrl: string | null = null;
+    setUrl(null);
+    setError(false);
+    void mediaBlob(`/api/chats/${chatId}/blender/preview/${turn.id}?v=${version}`).then((blob) => {
+      if (!active) return;
+      objectUrl = URL.createObjectURL(blob);
+      setUrl(objectUrl);
+    }).catch(() => { if (active) setError(true); });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [chatId, turn.id, version]);
+  if (!latest) return null;
+  return (
+    <div className="grid gap-1" aria-live="polite">
+      {latest.payload.status === "running" && <p className="text-xs text-ink-3">{t("Rendering the camera preview…")}</p>}
+      {latest.payload.status === "error" && (
+        <p className="text-xs text-warn" title={String(latest.payload.reason ?? "")}>{t("The latest camera preview failed.")}</p>
+      )}
+      {error && <p className="text-xs text-warn">{t("Could not load the Blender preview.")}</p>}
+      {url && rendered && (
+        <figure className="grid gap-1">
+          <img src={url} alt={t("Blender camera preview")} className="max-h-[460px] max-w-full rounded-lg border border-line object-contain" />
+          <figcaption className="text-xs text-ink-3">{t("Blender camera preview · pass {n}", { n: Number(rendered.payload.pass) })}</figcaption>
+        </figure>
+      )}
+    </div>
+  );
+}
+
 export function Turn({
-  turn, stream, onDecide,
+  turn, stream, onDecide, chatId,
 }: {
   turn: ChatTurn;
   stream?: LiveText;
+  chatId?: string;
   onDecide: (approval: PendingApproval, approved: boolean, comment: string) => void;
 }) {
   const working = !TERMINAL.has(turn.status);
@@ -70,8 +119,12 @@ export function Turn({
     <div className="grid gap-3">
       <div className="selectable max-w-[82%] justify-self-end rounded-2xl bg-raised px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">{turn.message}</div>
       <div className="grid min-w-0 gap-2">
+        {turn.answer && !working && <Markdown text={turn.answer} />}
+        {writing && <Markdown text={stream.content} />}
         {items.length > 0 && (
-          <ol className="grid gap-2">
+          <details className="text-xs text-ink-3">
+            <summary className="w-fit cursor-pointer py-1 hover:text-ink">{t("Activity details")}</summary>
+            <ol className="mt-1 grid gap-2">
             {items.map((item) =>
               item.kind === "tool" ? (
                 <li key={item.key}>
@@ -91,8 +144,10 @@ export function Turn({
                 </li>
               ),
             )}
-          </ol>
+            </ol>
+          </details>
         )}
+        {chatId && <BlenderTurnPreview chatId={chatId} turn={turn} />}
         {turn.pending_approvals.length > 0 && (
           <ol>
             {turn.pending_approvals.map((approval) => (
@@ -100,23 +155,12 @@ export function Turn({
             ))}
           </ol>
         )}
-        {working && stream && !writing && (stream.reasoning || stream.content) && <LiveBlock stream={stream} />}
-        {working && !stream && turn.pending_approvals.length === 0 && (
+        {working && !writing && turn.pending_approvals.length === 0 && (
           <div className="flex items-center gap-2 text-xs text-ink-3">
             <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
             {t("Working")}
           </div>
         )}
-        {writing && (
-          <div className="grid gap-1">
-            <div className="selectable text-sm leading-relaxed whitespace-pre-wrap">{stream.content}</div>
-            <div className="tabular text-2xs text-ink-3">
-              {stream.tokensPerSecond != null ? `${Math.round(stream.tokensPerSecond)} tok/s · ` : ""}
-              {t("{n} tokens", { n: stream.tokens.toLocaleString() })}
-            </div>
-          </div>
-        )}
-        {!working && turn.answer && <div className="selectable text-sm leading-relaxed whitespace-pre-wrap">{turn.answer}</div>}
         {turn.status === "cancelled" && <div className="text-xs text-ink-3">{t("Stopped by you.")}</div>}
         {turn.status === "failed" && <Note tone="bad">{turn.error ?? t("The model gave no answer.")}</Note>}
       </div>
@@ -135,6 +179,7 @@ export function useAnswerStream(workingId: string | null, onEvent: (type: string
   useBus(workingId ? `run.${workingId}` : "run.none", (event) => {
     const data = event.data as { type?: string; payload?: Record<string, unknown> };
     if (data.type !== "node.stream") {
+      if (data.type === "node.context" && data.payload?.estimated === true) setStream(null);
       onEvent(data.type ?? "");
       return;
     }
@@ -154,6 +199,69 @@ export function useAnswerStream(workingId: string | null, onEvent: (type: string
   return stream;
 }
 
+function ChatContext({ model, turn, running, liveTokens, draft }: {
+  model: InstalledModel; turn?: ChatTurn; running: boolean; liveTokens: number; draft: string;
+}) {
+  const snapshot = turn?.events.findLast((event) => event.type === "node.context" && event.payload.model_key === model.model_key)?.payload;
+  const granted = typeof snapshot?.context_length === "number" && snapshot.context_length > 0
+    ? snapshot.context_length
+    : model.loaded_instances?.find((instance) => (instance.context_length ?? 0) > 0)?.context_length;
+  const limit = granted ?? model.max_context_length;
+  const input = typeof snapshot?.input_tokens === "number" ? snapshot.input_tokens : null;
+  const output = typeof snapshot?.output_tokens === "number" ? snapshot.output_tokens : running ? liveTokens : null;
+  const used = input === null ? null : input + (output ?? 0);
+  const ratio = limit && used !== null ? used / limit : null;
+  const fill = ratio === null ? 0 : Math.min(ratio * 100, 100);
+  const inputFill = limit && input !== null ? Math.min((100 * input) / limit, fill) : 0;
+  const estimated = snapshot?.estimated !== false;
+  const draftTokens = Math.ceil(draft.trim().length / 3.5);
+  const amount = (value: number | null | undefined) => value == null ? "—" : tokenFormat.format(value);
+  const fullAmount = (value: number | null | undefined) => value == null ? "—" : fullTokenFormat.format(value);
+
+  return (
+    <details className="mb-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs">
+      <summary className="cursor-pointer text-ink-2">
+        <span className="ml-1 font-medium text-ink">{t("Context")}</span>
+        <span className="float-right font-mono tabular-nums" title={limit ? fullAmount(limit) : undefined}>
+          {used !== null ? <>{estimated && "≈ "}{amount(used)} / </> : null}
+          {limit ? amount(limit) : t("Context limit unavailable")}
+          {ratio !== null && <> · {percentFormat.format(ratio)}</>}
+        </span>
+        {ratio !== null && (
+          <span
+            role="meter" aria-label={t("Context usage")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={fill}
+            className="mt-1 flex h-1 overflow-hidden rounded-full bg-raised"
+          >
+            <span className="bg-accent" style={{ width: `${inputFill}%` }} />
+            <span className="bg-ok" style={{ width: `${fill - inputFill}%` }} />
+          </span>
+        )}
+      </summary>
+      <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-ink-2">
+        <dt>{snapshot ? t("Context window used") : granted ? t("Loaded context window") : t("Model maximum context")}</dt>
+        <dd className="font-mono tabular-nums">{fullAmount(limit)}</dd>
+        {input !== null && (
+          <>
+            <dt>{t("Input tokens")}</dt><dd className="font-mono tabular-nums">{fullAmount(input)}</dd>
+            <dt>{t("Output tokens")}</dt><dd className="font-mono tabular-nums">{fullAmount(output)}</dd>
+            {limit && used !== null ? <>
+              <dt>{t("Tokens available")}</dt><dd className="font-mono tabular-nums">{fullAmount(Math.max(0, limit - used))}</dd>
+            </> : null}
+          </>
+        )}
+        {draftTokens > 0 && <>
+          <dt>{t("Draft tokens (estimated)")}</dt><dd className="font-mono tabular-nums">≈ {amount(draftTokens)}</dd>
+        </>}
+      </dl>
+      {snapshot && (
+        <p className="mt-2 text-ink-3">
+          {running ? t("Current model call") : t("Last model call")} · {estimated ? t("Estimated token usage") : t("Token usage reported by the runtime")}
+        </p>
+      )}
+    </details>
+  );
+}
+
 function ChatView({ chatId, models, providers, onChanged }: { chatId: string | null; models: InstalledModel[]; providers: CloudProvider[]; onChanged: () => void }) {
   const toast = useApp((s) => s.toast);
   const navigate = useApp((s) => s.navigate);
@@ -161,6 +269,15 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState(rememberedModel);
+  const [contextOverride, setContextOverride] = useState<{ modelKey: string; value: "auto" | number } | null>(null);
+  const [blenderOverride, setBlenderOverride] = useState<boolean | null>(null);
+  const [presetOverride, setPresetOverride] = useState<BlenderPreset | "" | null>(null);
+  const [images, setImages] = useState<File[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [eccOpen, setEccOpen] = useState(false);
+  const [eccOverride, setEccOverride] = useState<string[] | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const blenderStatus = useLoad(() => api.get<ChatBlenderStatus>("/api/chats/blender"));
   const bottom = useRef<HTMLDivElement>(null);
 
   const refresh = () => {
@@ -191,12 +308,27 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
 
   // The model of this chat, else the one used last, else the first one there is.
   const chosen = models.find((m) => m.model_key === model) ?? models.find((m) => m.model_key === chat?.model_key) ?? models[0] ?? null;
+  const localModel = chosen && !isCloudKey(chosen.model_key) ? chosen : null;
+  const strata = localModel?.model_key === STRATA_KEY;
+  const acceptsImages = strata && localModel.vision;
+  const eccSelection = eccOverride ?? chat?.ecc_ids ?? [];
+  const blenderAvailable = strata && blenderStatus.data?.available === true;
+  const blenderEnabled = blenderAvailable && (blenderOverride ?? chat?.blender ?? true);
+  const blenderPreset = blenderEnabled && acceptsImages ? (presetOverride ?? chat?.blender_preset ?? "") : "";
+  const windows = CONTEXT_WINDOWS.filter((size) => !localModel?.max_context_length || size <= localModel.max_context_length);
+  const savedChoice = contextOverride?.modelKey === localModel?.model_key
+    ? contextOverride?.value
+    : chat?.model_key === localModel?.model_key ? chat?.context_length : undefined;
+  const defaultChoice = strata && !blenderPreset ? 524288 : "auto";
+  const contextChoice = savedChoice === "auto" || (typeof savedChoice === "number" && windows.includes(savedChoice))
+    ? savedChoice : defaultChoice;
   useEffect(() => {
     if (chat?.model_key && models.some((m) => m.model_key === chat.model_key)) setModel(chat.model_key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat?.id]);
   const pickModel = (key: string) => {
     setModel(key);
+    setImages([]);
     try {
       window.localStorage.setItem(MODEL_KEY, key);
     } catch {
@@ -210,19 +342,49 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
     bottom.current?.scrollIntoView({ block: "end" });
   }, [count, written, working?.status]);
 
-  const send = (message: string, source: RunSource, approval: ApprovalMode) => {
+  const attachImages = (files: File[]) => {
+    if (!acceptsImages || busy || !files.length) return;
+    if (files.length + images.length > 4 || files.some((file) => !validAttachment(file))) {
+      toast({ tone: "bad", title: t("Attach up to four photos or videos. Photos must be at most 5 MB.") });
+      return;
+    }
+    setImages((current) => [...current, ...files]);
+  };
+
+  const send = async (message: string, source: RunSource, approval: ApprovalMode) => {
     if (!chosen) return;
     setBusy(true);
-    const body = { message, model_key: chosen.model_key, approval, queue: working !== null, ...sourcePayload(source) };
-    api
-      .post<{ chat: string; run?: string; queued?: boolean }>(chatId ? `/api/chats/${chatId}/messages` : "/api/chats", body)
-      .then((data) => {
-        onChanged();
-        if (!chatId) navigate("chat", { chat: data.chat });
-        else refresh();
-      })
-      .catch((err: unknown) => toast({ tone: "bad", title: t("Could not send the message"), body: errorMessage(err) }))
-      .finally(() => setBusy(false));
+    try {
+      const attachments: string[] = [];
+      for (const file of acceptsImages ? images : []) {
+        try {
+          attachments.push(await encodeAttachment(file));
+        } catch {
+          throw new Error(t("Could not read {name}. For video, try MP4 with H.264.", { name: file.name }));
+        }
+      }
+      const data = await api.post<{ chat: string; run?: string; queued?: boolean }>(chatId ? `/api/chats/${chatId}/messages` : "/api/chats", {
+        message, model_key: chosen.model_key, approval, queue: working !== null, blender: blenderEnabled, ...sourcePayload(source),
+        ecc_ids: eccSelection,
+        ...(blenderPreset ? { blender_preset: blenderPreset } : {}),
+        ...(localModel ? { context_length: contextChoice } : {}),
+        ...(attachments.length ? { images: attachments, attachment_labels: images.map((file) =>
+          attachmentKind(file) === "video" ? `Video frames, in chronological order: ${file.name}` : `Photo: ${file.name}`) } : {}),
+      });
+      setImages([]);
+      onChanged();
+      if (!chatId) navigate("chat", { chat: data.chat });
+      else refresh();
+    } catch (err) {
+      toast({ tone: "bad", title: t("Could not send the message"), body: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openScene = () => {
+    if (!chatId) return;
+    void api.post(`/api/chats/${chatId}/blender/open`, {}).catch((err: unknown) =>
+      toast({ tone: "bad", title: t("Could not open Blender"), body: errorMessage(err) }));
   };
   const stop = () => {
     if (workingId) void api.post(`/api/runs/${workingId}/cancel`).then(refresh);
@@ -243,6 +405,10 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
   const source = chat ? sourceFromEvent({ source: chat.source, protect_existing: true }) : undefined;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {eccOpen && <EccPicker ids={eccSelection} onClose={() => setEccOpen(false)} onUse={(ids) => {
+        setEccOverride(ids);
+        setEccOpen(false);
+      }} />}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-6 py-2.5">
         <div className="min-w-0">
           <h1 className="truncate text-base font-semibold tracking-tight">{chat ? chat.title : t("New chat")}</h1>
@@ -253,13 +419,56 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
             </p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <label htmlFor="chat-model" className="text-xs text-ink-3">
             {t("Model")}
           </label>
           <Select id="chat-model" value={chosen?.model_key ?? ""} onChange={(event) => pickModel(event.target.value)} className="h-8 max-w-[340px] text-xs" disabled={models.length === 0}>
             <ModelOptions models={models} providers={providers} label={sizeLabel} />
           </Select>
+          {localModel && (
+            <label className="flex items-center gap-2 text-xs text-ink-3">
+              {t("Context window")}
+              <Select value={contextChoice} title={t("Applies to the next message.")} className="h-8 text-xs" onChange={(event) => {
+                const value = event.target.value;
+                setContextOverride({ modelKey: localModel.model_key, value: value === "auto" ? "auto" : Number(value) });
+              }}>
+                <option value="auto">{t("Automatic")}</option>
+                {windows.map((size) => <option key={size} value={size}>{size / 1024}K</option>)}
+              </Select>
+            </label>
+          )}
+          {strata && (
+            <Button size="sm" variant="ghost" aria-pressed={blenderEnabled} disabled={!blenderAvailable}
+              icon={<Box size={13} aria-hidden />}
+              title={blenderAvailable
+                ? (blenderStatus.data?.version
+                  ? t("Blender MCP {version} ready — use Blender automatically when the request needs it", { version: blenderStatus.data.version })
+                  : t("Use Blender automatically when the request needs it"))
+                : t("Blender could not be found on this PC.")}
+              className={cx(blenderEnabled && "bg-raised text-ok")}
+              onClick={() => setBlenderOverride(!blenderEnabled)}>
+              {blenderStatus.data?.version ? `${t("Blender")} ${blenderStatus.data.version}` : t("Blender")}
+            </Button>
+          )}
+          {blenderEnabled && (
+            <label className="flex items-center gap-2 text-xs text-ink-3">
+              {t("Blender workflow")}
+              <Select value={blenderPreset} disabled={!acceptsImages} className="h-8 text-xs" onChange={(event) => {
+                const next = event.target.value;
+                setPresetOverride(next === "archviz" || next === "drovex" ? next : "");
+              }} title={acceptsImages ? t("Preview and revise with Qwen4 Vision") : t("The local Strata image reader is unavailable.")}>
+                <option value="">{t("Standard")}</option>
+                <option value="archviz">{t("Blender Skills · Archviz")}</option>
+                <option value="drovex">{t("Drovex Technique")}</option>
+              </Select>
+            </label>
+          )}
+          {chat?.blender_has_scene && (
+            <Button size="sm" variant="ghost" onClick={openScene} icon={<ExternalLink size={12} aria-hidden />}>
+              {t("Open scene")}
+            </Button>
+          )}
           <CloudModelsLink models={models} />
           {working && (
             <Button size="sm" variant="danger" icon={<Square size={11} />} onClick={stop}>
@@ -287,14 +496,30 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
         ) : (
           <div className="mx-auto grid w-full max-w-[860px] gap-7 px-6 py-6">
             {turns.map((turn) => (
-              <Turn key={turn.id} turn={turn} stream={turn.id === workingId ? (stream ?? undefined) : undefined} onDecide={(approval, approved, comment) => decide(turn.id, approval, approved, comment)} />
+              <Turn key={turn.id} chatId={chatId ?? undefined} turn={turn} stream={turn.id === workingId ? (stream ?? undefined) : undefined} onDecide={(approval, approved, comment) => decide(turn.id, approval, approved, comment)} />
             ))}
           </div>
         )}
         <div ref={bottom} />
       </div>
 
-      <div className="shrink-0 border-t border-line bg-panel px-4 pt-3 pb-2.5">
+      <div className={cx("shrink-0 border-t border-line bg-panel px-4 pt-3 pb-2.5", dragging && "ring-2 ring-inset ring-accent")}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = acceptsImages && !busy ? "copy" : "none";
+          setDragging(acceptsImages && !busy);
+        }}
+        onDragLeave={(event) => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.files.length) return;
+          event.preventDefault();
+          setDragging(false);
+          if (!acceptsImages) toast({ tone: "info", title: t("Choose Qwen4 Compact with vision to attach photos and videos.") });
+          else attachImages(Array.from(event.dataTransfer.files));
+        }}>
         <RunComposer
           key={chatId ?? "new"}
           busy={busy}
@@ -306,6 +531,33 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
           onUnqueue={unqueue}
           onStop={stop}
           clearOnSend
+          abovePrompt={chosen ? (draft) => (
+            <>
+              <ChatContext model={chosen} turn={working ?? turns.at(-1)} running={working !== null} liveTokens={written} draft={draft} />
+              <Button size="sm" variant="ghost" className="mb-2" disabled={busy} onClick={() => setEccOpen(true)}>
+                {eccSelection.length ? t("ECC skills ({n})", { n: eccSelection.length }) : t("ECC skills")}
+              </Button>
+              {acceptsImages && (
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <input ref={imageInput} type="file" accept={MEDIA_ACCEPT} multiple hidden onChange={(event) => {
+                    attachImages(Array.from(event.currentTarget.files ?? []));
+                    event.currentTarget.value = "";
+                  }} />
+                  <Button size="sm" variant="ghost" disabled={busy} icon={<ImagePlus size={14} aria-hidden />} onClick={() => imageInput.current?.click()}>
+                    {t("Attach photos or videos")}
+                  </Button>
+                  {images.map((image, index) => (
+                    <span key={`${index}-${image.name}`} className="inline-flex max-w-full items-center gap-1 rounded-full bg-raised pl-3 text-xs text-ink-2">
+                      <span className="truncate" title={image.name}>{image.name}{attachmentKind(image) === "video" ? ` · ${t("6 frames")}` : ""}</span>
+                      <IconButton label={t("Remove {name}", { name: image.name })} disabled={busy} onClick={() => setImages((files) => files.filter((_, i) => i !== index))}>
+                        <X size={12} aria-hidden />
+                      </IconButton>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : undefined}
           onStart={send}
         />
       </div>
@@ -380,7 +632,7 @@ export function ChatPage() {
   const chats = useLoad(() => api.get<{ chats: ChatInfo[] }>("/api/chats"));
   useInterval(chats.reload, 5000);
   // Local models, then the cloud ones that have a key (Settings > Cloud models), spelled like local ones.
-  const { installed, all: models, providers } = useModelChoices();
+  const { installed, all: models, providers } = useModelChoices("/api/chats/models");
   const list = chats.data?.chats ?? [];
 
   const remove = (id: string) => {

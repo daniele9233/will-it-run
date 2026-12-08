@@ -36,6 +36,8 @@ from agentfit.db import utcnow
 from agentfit.events import EventBus
 from agentfit.i18n import tr
 from agentfit.logging_setup import get_logger, log_event
+from agentfit.strata import KEY as STRATA_KEY
+from agentfit.strata import is_ple_key
 from agentfit.workflows.dsl import LoadingPolicy, ModelSlot
 
 log = get_logger("arena")
@@ -263,7 +265,7 @@ class ArenaService:
                 continue
             row = installed.get(key)
             if row is None:
-                raise ArenaError(tr("{model} is not installed in LM Studio. Choose a model from the list.", model=key), code="unknown_model", status=409)
+                self._unavailable_model(key)
             models.append({
                 "model_key": key, "label": row.display_name or key, "cloud": False, "vision": bool(row.vision),
                 "info": {"params": row.params_string, "quant": row.quant, "size_bytes": row.size_bytes, "architecture": row.architecture,
@@ -286,6 +288,26 @@ class ArenaService:
         }
         return _Plan(suite, request, context, models, settings)
 
+    @staticmethod
+    def _unavailable_model(key: str) -> None:
+        if is_ple_key(key):
+            raise ArenaError(tr("Start a new challenge with Qwen4 Compact. The PLE file is part of Strata."),
+                             code="ple_table", status=409)
+        raise ArenaError(tr("{model} is not installed. Choose a model from the list.", model=key), code="unknown_model", status=409)
+
+    def _loaded_to_unload(self, keys: list[str], confirm: bool) -> list[dict[str, Any]]:
+        needs_lmstudio = any(key != STRATA_KEY for key in keys)
+        if not keys:
+            return []
+        if not self._local.is_available() and (not needs_lmstudio or not self._local.ensure_server()):
+            if not needs_lmstudio:
+                return []
+            raise ArenaError(tr("LM Studio's local server is not running and could not be started."), code="offline", status=503)
+        loaded = [{"instance_id": i.instance_id, "model_key": i.model_key} for i in self.runtime.list_loaded()]
+        if loaded and not confirm:
+            raise ArenaError(tr("LM Studio already holds models. To measure one model at a time they have to be unloaded."), code="needs_unload", status=409, loaded=loaded)
+        return loaded
+
     def describe(self, request: RunRequest) -> dict[str, Any]:
         """What a request would ask, without starting it."""
         plan = self._plan(request)
@@ -307,14 +329,7 @@ class ArenaService:
             cloud = [m["model_key"] for m in plan.models if m["cloud"]]
             if cloud and not request.confirm_cloud:
                 raise ArenaError(tr("Cloud models send the questions to their provider and are paid by the answer."), code="needs_cloud", status=409, cloud=cloud)
-            local = [m for m in plan.models if not m["cloud"]]
-            loaded: list[dict[str, Any]] = []
-            if local:
-                if not self._local.is_available() and not self._local.ensure_server():
-                    raise ArenaError(tr("LM Studio's local server is not running and could not be started."), code="offline", status=503)
-                loaded = [{"instance_id": i.instance_id, "model_key": i.model_key} for i in self.runtime.list_loaded()]
-                if loaded and not request.confirm_unload:
-                    raise ArenaError(tr("LM Studio already holds models. To measure one model at a time they have to be unloaded."), code="needs_unload", status=409, loaded=loaded)
+            loaded = self._loaded_to_unload([m["model_key"] for m in plan.models if not m["cloud"]], request.confirm_unload)
             run_id = new_run_id()
             environment = {**self._environment(), "tools": self.tools.report(), "suite": {"id": plan.suite.id, "version": plan.suite.version}}
             self.store.create_run(
@@ -366,13 +381,11 @@ class ArenaService:
             models = self.store.models(run_id)
             keys = [m["model_key"] for m in models]
             pending_local = [k for k in keys if not is_cloud(k)]
-            loaded: list[dict[str, Any]] = []
-            if pending_local:
-                if not self._local.is_available() and not self._local.ensure_server():
-                    raise ArenaError(tr("LM Studio's local server is not running and could not be started."), code="offline", status=503)
-                loaded = [{"instance_id": i.instance_id, "model_key": i.model_key} for i in self.runtime.list_loaded()]
-                if loaded and not confirm_unload:
-                    raise ArenaError(tr("LM Studio already holds models. To measure one model at a time they have to be unloaded."), code="needs_unload", status=409, loaded=loaded)
+            installed = self._installed_by_key()
+            for key in pending_local:
+                if key not in installed:
+                    self._unavailable_model(key)
+            loaded = self._loaded_to_unload(pending_local, confirm_unload)
             self.store.forget_errors(run_id)
             for model in models:
                 if model["status"] in ("failed", "stopped", "running"):
@@ -478,6 +491,9 @@ class ArenaService:
             if "vision" in q.needs and not sees:
                 verdict = Verdict.skipped(why("This model cannot see pictures, so the question was not asked."))
                 self._save(run_id, key, q, r, {"verdict": verdict})
+            elif key == STRATA_KEY and q.response_format:
+                verdict = Verdict.skipped(why("This runtime does not support constrained JSON output."))
+                self._save(run_id, key, q, r, {"verdict": verdict})
             else:
                 askable.append((q, r))
         if not askable:
@@ -499,7 +515,7 @@ class ArenaService:
             for q, r in askable:
                 if active.cancel.is_set():
                     break
-                outcome = self._ask(active, run, key, lease.instance_id, q, r, settings, ctx)
+                outcome = self._ask(active, run, key, lease.instance_id, q, r, settings, ctx, lease.context_length)
                 if outcome is None:  # stopped in the middle of an answer: nothing of it is kept
                     break
                 straight = straight + 1 if outcome == "error" else 0
@@ -513,29 +529,33 @@ class ArenaService:
             with contextlib.suppress(Exception):
                 manager.release(slot)
 
-    def _ask(self, active: _Active, run: dict[str, Any], key: str, instance: str, q: Question, repeat: int, settings: dict[str, Any], ctx: Context) -> str | None:
+    def _ask(self, active: _Active, run: dict[str, Any], key: str, instance: str, q: Question, repeat: int,
+             settings: dict[str, Any], ctx: Context, context_length: int) -> str | None:
         """Ask one question and save the verdict. Returns the verdict's status, or None if the run was stopped before the answer came."""
         run_id = run["id"]
         deltas = _Deltas(lambda topic, payload: self._publish(topic, {"run_id": run_id, **payload}, keep=False), key, q.id)
         started = time.perf_counter()
         first: list[float] = []
 
-        def on_delta(kind: str, text: str) -> None:
-            now = time.perf_counter()
-            if not first:
-                first.append(now)
+        def check_cancelled() -> None:
             if active.cancel.is_set():
                 raise _Cancelled()
-            if now - started > float(settings["timeout_s"]):
+            if time.perf_counter() - started > float(settings["timeout_s"]):
                 raise _TimedOut()
+
+        def on_delta(kind: str, text: str) -> None:
+            check_cancelled()
+            if not first:
+                first.append(time.perf_counter())
             deltas.add(kind, text)
 
         sampling = {"seed": int(settings["seed"]) + repeat, "top_p": settings.get("top_p"), "top_k": settings.get("top_k"), "repeat_penalty": settings.get("repeat_penalty")}
         self._publish("arena.progress", {"run_id": run_id, "model": key, "question": q.id, "repeat": repeat, "phase": "asking", "done": self.store.count_results(run_id), "total": run["total"]})
         try:
+            native = {"context_length": context_length, "check_cancelled": check_cancelled} if key == STRATA_KEY else {}
             response = self.runtime.complete(
                 instance, q.chat_messages(), tools=list(q.tools) if q.tools else None, response_format=q.response_format,
-                temperature=float(settings["temperature"]), max_tokens=max(q.max_tokens, int(settings["max_tokens"])), on_delta=on_delta, sampling=sampling,
+                temperature=float(settings["temperature"]), max_tokens=max(q.max_tokens, int(settings["max_tokens"])), on_delta=on_delta, sampling=sampling, **native,
             )
         except _Cancelled:
             return None

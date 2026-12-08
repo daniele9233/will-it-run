@@ -235,12 +235,15 @@ class BrainStore:
 
     def memories(
         self, project_id: str, *, kind: str | None = None, include_superseded: bool = False, limit: int = 200, offset: int = 0,
-        model: str | None = None,
+        model: str | None = None, run_id: str | None = None,
     ) -> list[Memory]:
         where, params = ["project_id = ?"], [project_id]
         if kind:
             where.append("kind = ?")
             params.append(kind)
+        if run_id is not None:
+            where.append("run_id = ?")
+            params.append(run_id)
         if not include_superseded:
             where.append("superseded_by IS NULL")
         rows = self.db.query(
@@ -367,17 +370,33 @@ class BrainStore:
                 (project_id,),
             )
 
-    def graph(self, project_id: str, limit: int = 160) -> Graph:
+    def graph_sessions(self, project_id: str) -> list[dict[str, Any]]:
+        return self.db.query(
+            "SELECT run_id AS id, MAX(updated_at) AS updated_at, COUNT(*) AS memories, "
+            "COALESCE(MAX(CASE WHEN kind = 'session' THEN title END), MIN(title)) AS title "
+            "FROM brain_memory WHERE project_id = ? AND run_id IS NOT NULL AND superseded_by IS NULL "
+            "GROUP BY run_id ORDER BY updated_at DESC",
+            (project_id,),
+        )
+
+    def graph(self, project_id: str, limit: int = 160, *, run_id: str | None = None) -> Graph:
         """The knowledge graph, cut to its most connected nodes when it is larger than ``limit``."""
         edges = [e for e in self.edges(project_id) if e.relation != "supersedes"]
+        current = self.memories(project_id, limit=5000, run_id=run_id)
+        if run_id is not None:
+            seeds = {memory_node(memory.id) for memory in current}
+            edges = [
+                edge for edge in edges
+                if (edge.source in seeds and (edge.target in seeds or edge.target.startswith("e:")))
+                or (edge.target in seeds and edge.source.startswith("e:"))
+            ]
         degree: dict[str, int] = {}
         for edge in edges:
             degree[edge.source] = degree.get(edge.source, 0) + 1
             degree[edge.target] = degree.get(edge.target, 0) + 1
         entities = self.entities(project_id)
-        current = {m.id: m for m in self.memories(project_id, limit=5000)}
         nodes: dict[str, GraphNode] = {}
-        for memory in current.values():
+        for memory in current:
             node = memory_node(memory.id)
             nodes[node] = GraphNode(id=node, type="memory", kind=memory.kind, label=memory.title, degree=degree.get(node, 0))
         for entity_id, (kind, name) in entities.items():

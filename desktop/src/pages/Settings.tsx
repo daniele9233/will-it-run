@@ -293,7 +293,7 @@ export function SettingsPage() {
                   ]}
                 />
               </Row>
-              <Row title={t("Default context length")} hint={t("Used for fit calculations unless a job needs more.")}>
+              <Row title={t("Default context length")} hint={t("Reference size for the memory and compatibility estimates in Models. Set a chat's context in Chat.")}>
                 <Select value={settings.models.default_context_length} onChange={(e) => save({ models: { default_context_length: Number(e.target.value) } })} className="w-40">
                   {[4096, 8192, 16384, 32768, 65536].map((c) => (
                     <option key={c} value={c}>

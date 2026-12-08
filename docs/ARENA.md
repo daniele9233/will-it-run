@@ -37,6 +37,12 @@ how far its answers can be *trusted*, where it fails and how it fails.
 
 ## What it asks
 
+Qwen4 Compact appears in the model list when Strata is installed. It supports text and tool-call questions at the
+context selected for the challenge, plus vision when the local engine and its Vision component are available.
+Strata skips questions that require constrained JSON output.
+The PLE file is part of Strata. To replace a historical challenge that selected that file, start a new one with
+Qwen4 Compact.
+
 Eighteen categories in four groups. The counts are questions in the quick / standard / complete pack.
 
 | Category | What is asked | How it is checked | Q / S / C |

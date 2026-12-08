@@ -307,6 +307,16 @@ def test_the_graph_holds_memories_files_and_their_edges(brain, project):
     assert len(small.nodes) == 10 and small.total_nodes == graph.total_nodes and all(n.type == "memory" for n in small.nodes)
 
 
+def test_session_graph_only_contains_that_runs_memories_and_related_files(brain, project):
+    first, _ = brain.add(project.id, kind="session", title="First session", body="First", files=["first.py"], run_id="first")
+    note, _ = brain.add(project.id, kind="note", title="A later note", body="Second", files=["second.py"], run_id="second")
+    assert {row["id"]: row["title"] for row in brain.graph_sessions(project.id)} == {"first": "First session", "second": "A later note"}
+    graph = brain.graph(project.id, run_id="second")
+    assert {node.label for node in graph.nodes} >= {"A later note", "second.py"}
+    assert {node.id for node in graph.nodes if node.type == "memory"} == {f"m:{note.id}"}
+    assert not any(edge.source == f"m:{first.id}" or edge.target == f"m:{first.id}" for edge in graph.edges)
+
+
 # -- the project map ----------------------------------------------------------
 
 

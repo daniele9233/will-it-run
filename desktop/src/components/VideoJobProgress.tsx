@@ -21,6 +21,8 @@ export function VideoJobProgress({ job }: { job: VideoJob }) {
     finishing: t("Interpolating motion and preparing Full HD."),
     verifying: t("Checking resolution, frame rate and distinct frames."),
     inspecting: t("Inspecting the source video."), preparing: t("Preparing video frames."),
+    blender: t("Rendering the Blender blockout."),
+    references: t("Generating photographic references."),
     upscaling: t("Upscaling with RelayVSR."),
   };
   const label = active ? phases[job.stage] || t("Generating video.")

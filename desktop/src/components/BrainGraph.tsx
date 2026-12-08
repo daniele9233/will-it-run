@@ -1,43 +1,39 @@
-import { Background, type Edge, Handle, type Node, type NodeProps, Position, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import { type Edge, Handle, type Node, type NodeProps, Position, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { FileCode, Maximize2, Tag } from "lucide-react";
+import { Maximize2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { api } from "../lib/api";
-import { KIND, isMemoryKind, layoutGraph, neighbourhood, nodeTone } from "../lib/brainGraph";
+import { api, query } from "../lib/api";
+import { KIND, isMemoryKind, layoutGraph, neighbourhood } from "../lib/brainGraph";
 import { useLoad } from "../lib/hooks";
 import { t } from "../lib/i18n";
 import type { BrainGraphData, BrainGraphNode } from "../lib/types";
-import { Button, EmptyState, Note, SkeletonRows, cx, toneVar } from "./ui";
+import { Button, EmptyState, Note, Select, SkeletonRows, cx } from "./ui";
 
 type DotData = { node: BrainGraphNode; dim: boolean };
 
 /** Both ends of every edge sit in the middle of a node, so a line runs from centre to centre. */
 const CENTRE = { top: "50%", left: "50%", transform: "translate(-50%, -50%)", opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0 };
+const COLORS: Record<string, string> = {
+  architecture: "#6ca9fc", decision: "#cc92fa", change: "#58cfc4", error: "#ff8089",
+  solution: "#84db9e", note: "#edc166", session: "#ffc18c", file: "#8fa2be", topic: "#ed8fcc",
+};
 
 function Dot({ data, selected }: NodeProps<Node<DotData>>) {
   const { node, dim } = data;
-  const memory = node.type === "memory";
+  const size = Math.min(20, 7 + Math.sqrt(node.degree) * 2 + (node.kind === "session" ? 4 : 0));
   return (
     <div
       title={node.label}
-      className={cx(
-        "flex max-w-[210px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-2xs transition-opacity duration-150",
-        memory ? "border-line-strong bg-surface text-ink" : "border-line bg-bg text-ink-2",
-        selected && "outline outline-2 outline-offset-2 outline-accent",
-        dim && "opacity-25",
-      )}
+      aria-label={node.label}
+      className={cx("relative grid h-6 w-6 place-items-center transition-opacity", dim && "opacity-20")}
     >
       <Handle type="target" position={Position.Top} style={CENTRE} isConnectable={false} />
       <Handle type="source" position={Position.Top} style={CENTRE} isConnectable={false} />
-      {memory ? (
-        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: toneVar(nodeTone(node.type, node.kind)) }} aria-hidden />
-      ) : node.kind === "file" ? (
-        <FileCode size={11} className="shrink-0 text-ink-3" aria-hidden />
-      ) : (
-        <Tag size={11} className="shrink-0 text-ink-3" aria-hidden />
-      )}
-      <span className={cx("truncate", !memory && "font-mono")}>{node.label}</span>
+      <span className={cx("rounded-full", selected && "outline outline-1 outline-offset-4 outline-ink")} style={{
+        width: size, height: size, background: COLORS[node.kind] ?? COLORS.topic,
+      }} aria-hidden />
+      {selected && <span className="pointer-events-none absolute top-full left-1/2 mt-1 max-w-[200px] -translate-x-1/2 truncate rounded bg-panel px-2 py-1 text-xs">{node.label}</span>}
     </div>
   );
 }
@@ -63,7 +59,8 @@ function Canvas({ graph, onOpenMemory }: { graph: BrainGraphData; onOpenMemory: 
       graph.nodes.map((node) => ({
         id: node.id,
         type: "dot",
-        position: positions[node.id] ?? { x: 0, y: 0 },
+        position: { x: (positions[node.id]?.x ?? 0) * 0.4, y: (positions[node.id]?.y ?? 0) * 0.4 },
+        ariaLabel: node.label,
         selected: node.id === selected,
         data: { node, dim: near !== null && !near.has(node.id) },
       })),
@@ -93,12 +90,13 @@ function Canvas({ graph, onOpenMemory }: { graph: BrainGraphData; onOpenMemory: 
     if (!chosen || !near) return [];
     return graph.nodes.filter((n) => n.id !== chosen.id && near.has(n.id)).sort((a, b) => Number(b.type === "memory") - Number(a.type === "memory") || a.label.localeCompare(b.label));
   }, [graph, chosen, near]);
-  const present = [...new Set(graph.edges.map((e) => e.relation))].filter((r) => r in RELATION);
+  const present = [...new Set(graph.nodes.map((node) => node.kind))];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-[320px] flex-1">
         <ReactFlow
+          className="bg-bg"
           nodes={nodes}
           edges={edges}
           nodeTypes={NODE_TYPES}
@@ -112,9 +110,7 @@ function Canvas({ graph, onOpenMemory }: { graph: BrainGraphData; onOpenMemory: 
           minZoom={0.15}
           maxZoom={1.6}
           proOptions={{ hideAttribution: false }}
-        >
-          <Background gap={22} size={1} color="var(--line)" />
-        </ReactFlow>
+        />
         <button
           type="button"
           onClick={() => void flow.fitView({ padding: 0.1, maxZoom: 1.1, duration: 300 })}
@@ -124,12 +120,10 @@ function Canvas({ graph, onOpenMemory }: { graph: BrainGraphData; onOpenMemory: 
           {t("Fit to view")}
         </button>
         <ul className="absolute bottom-3 left-3 z-[5] grid gap-1 rounded-md border border-line bg-panel px-2.5 py-2 text-2xs text-ink-2">
-          {present.map((relation) => (
-            <li key={relation} className="flex items-center gap-2">
-              <svg width="22" height="6" aria-hidden>
-                <line x1="0" y1="3" x2="22" y2="3" stroke={RELATION[relation]?.color} strokeWidth="2" strokeDasharray={RELATION[relation]?.dash} />
-              </svg>
-              {RELATION[relation]?.label}
+          {present.map((kind) => (
+            <li key={kind} className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full" style={{ background: COLORS[kind] ?? COLORS.topic }} aria-hidden />
+              {isMemoryKind(kind) ? KIND[kind].label : kind === "file" ? t("File") : t("Topic")}
             </li>
           ))}
         </ul>
@@ -165,7 +159,7 @@ function Canvas({ graph, onOpenMemory }: { graph: BrainGraphData; onOpenMemory: 
                       onClick={() => setSelected(node.id)}
                       className={cx("inline-flex max-w-[260px] items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-2xs text-ink-2 hover:border-line-strong hover:text-ink", node.type === "entity" && "font-mono")}
                     >
-                      {node.type === "memory" && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: toneVar(nodeTone(node.type, node.kind)) }} aria-hidden />}
+                      {node.type === "memory" && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: COLORS[node.kind] ?? COLORS.topic }} aria-hidden />}
                       <span className="truncate">{node.label}</span>
                     </button>
                   </li>
@@ -180,8 +174,33 @@ function Canvas({ graph, onOpenMemory }: { graph: BrainGraphData; onOpenMemory: 
 }
 
 /** A project's knowledge graph: its memories, the files and topics they are about, and how the files import each other. */
-export function BrainGraph({ projectId, onOpenMemory }: { projectId: string; onOpenMemory: (id: number) => void }) {
-  const graph = useLoad(() => api.get<BrainGraphData>(`/api/brain/projects/${projectId}/graph`), [projectId]);
+export function BrainGraph({ projectId, runId, onRunChange, onOpenMemory }: {
+  projectId: string; runId: string; onRunChange: (id: string) => void; onOpenMemory: (id: number) => void;
+}) {
+  const sessions = useLoad(() => api.get<{ sessions: { id: string; title: string; updated_at: string }[] }>(
+    `/api/brain/projects/${projectId}/graph/sessions`,
+  ), [projectId]);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-3 border-b border-line px-5 py-2">
+        <label htmlFor="brain-graph-session" className="shrink-0 text-sm">{t("Graph scope")}</label>
+        <Select id="brain-graph-session" value={runId} className="max-w-[460px]" onChange={(event) => onRunChange(event.target.value)}>
+          <option value="">{t("Entire project")}</option>
+          {sessions.data?.sessions.map((session) => (
+            <option key={session.id} value={session.id}>{session.title} · {new Date(session.updated_at).toLocaleString()}</option>
+          ))}
+        </Select>
+        {sessions.error && <p className="text-xs text-warn">{sessions.error}</p>}
+      </div>
+      <GraphView key={runId} projectId={projectId} runId={runId} onOpenMemory={onOpenMemory} />
+    </div>
+  );
+}
+
+function GraphView({ projectId, runId, onOpenMemory }: {
+  projectId: string; runId: string; onOpenMemory: (id: number) => void;
+}) {
+  const graph = useLoad(() => api.get<BrainGraphData>(`/api/brain/projects/${projectId}/graph${query({ run_id: runId })}`), [projectId, runId]);
   if (graph.loading && !graph.data) return <div className="p-6"><SkeletonRows rows={4} height={48} /></div>;
   if (graph.error && !graph.data) return <div className="p-6"><Note tone="bad">{graph.error}</Note></div>;
   if (!graph.data || graph.data.nodes.length === 0) {

@@ -17,8 +17,15 @@ A project is the place the work happens:
 | A GitHub repository | `owner/repository`, whatever the branch | Yes |
 | Nothing chosen | None: a workspace made for the run and not used again | No |
 
-A chat is the same: with a folder or a repository it reads and writes that project's
-memory, without one it has only its own conversation.
+A chat with a folder or a repository reads and writes that project's memory. A chat
+without a selected source uses the Brain of its own workspace, which persists when the
+app closes. Another chat has its own private workspace. Deleting a chat also removes that
+private Brain. A Brain shared by a selected folder or repository follows the project.
+
+The **Knowledge graph** can show the project or a specific app session, including a
+chat turn that saved a memory. Session graphs show the memories written by that run and
+the files and topics they link to. The memory detail links directly to the graph of its
+session.
 
 Verification workflows (those with an evidence dossier, or of category `verification`)
 are the exception on purpose. They answer from the evidence they are given and nothing
@@ -44,7 +51,8 @@ Seven kinds of entry.
 `brain/capture.py` watches the events of a run and writes down what they establish. No
 model is asked to summarise, so nothing here can be invented:
 
-- **File changes** come from the `write_file` and `delete_file` calls that succeeded.
+- **File changes** come from successful `write_file` and `delete_file` calls and files
+  whose save a tool reports to the engine, including Blender's `Scene.blend`.
 - **Errors and their fixes** come from verdicts. A `run_tests` that exits non-zero, or a
   step whose typed output says no (`passed: false`, `approved: false`, `complete: false`,
   `needs_rewrite: true`), opens an error. When the same check later passes, the error is
@@ -56,8 +64,11 @@ model is asked to summarise, so nothing here can be invented:
   the comment you wrote at an approval gate.
 - **The session** is the request, the status the run ended with, and its final result.
 
-A chat turn that changed no file and fixed nothing leaves no entry: a question that was
-asked is not knowledge about the project.
+A chat turn that changed no file and fixed nothing leaves no automatic work record. To
+store a note directly, start the message with `Ricorda che`, `Ricorda:`, `Remember that`
+or `Remember:`. The app stores the user's words as a note and reports the save to the
+model. This works even when the model replies without tools. With the Brain disabled,
+the same message stays in the conversation.
 
 ### The project map
 

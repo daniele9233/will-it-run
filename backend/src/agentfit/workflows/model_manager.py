@@ -63,8 +63,11 @@ from typing import Any, Protocol
 from pydantic import BaseModel, Field
 
 from agentfit.cloud.providers import is_cloud, label_of
+from agentfit.i18n import tr
 from agentfit.lmstudio.models import LoadedInstance
+from agentfit.qwen4_fast import KEY as QWEN4_FAST_KEY
 from agentfit.runtime import ModelRuntime
+from agentfit.strata import KEY as STRATA_KEY
 from agentfit.workflows.dsl import LoadingPolicy, ModelSlot
 
 EmitFn = Callable[[str, dict[str, Any]], None]
@@ -523,6 +526,8 @@ class ModelManager:
         if slot.model_key in self._shrink or (slot.wide_model_key or "") in self._shrink:
             return None  # it overflows: reload it smaller instead of using it as it is
         cap = self._cap(slot)
+        if slot.prefer_requested_context and slot.model_key in loaded and have(slot.model_key, cap) > cap:
+            return None
         main_cap = min(self._ceiling.get(slot.model_key, cap), cap)
         wide_key = slot.wide_model_key or ""
         wants_wide = bool(wide_key) and need > main_cap
@@ -648,6 +653,12 @@ class ModelManager:
         remaining = [k for k in others if k not in unloaded]
         unload_seconds = time.perf_counter() - started
 
+        # Release a resident local engine before measuring VRAM for an LM Studio model.
+        for name in ("strata", "qwen4_fast"):
+            engine = getattr(self.runtime, name, None)
+            if engine is not None and getattr(engine, "is_loaded", lambda: False)():
+                engine.unload()
+                self._measure(settle=True)
         # Choose the model (main or wide variant) and the context, from what is free now.
         reading = self._measure()
         profile = self._sized(profile, reading)
@@ -855,8 +866,30 @@ class ModelManager:
         """
         slot = self._slot(slot_id)
         need = max(0, need_context or 0)
+        if slot.prefer_requested_context:
+            need = max(need, slot.context_length)
         if is_cloud(slot.model_key):
             return self._cloud_lease(slot, slot_id)
+        if slot.model_key == QWEN4_FAST_KEY:
+            fast = getattr(self.runtime, "qwen4_fast", None)
+            installed = fast.installed() if fast is not None else None
+            if installed is None or installed.max_context_length is None:
+                raise ModelLoadError(tr("The local qwen4_fast files are missing."))
+            # The HTTP server loads the engine on first call and stays warm between turns.
+            context = min(slot.context_length, installed.max_context_length)
+            with self._lock:
+                self._loaded_by_run.add(QWEN4_FAST_KEY)
+            return Lease(QWEN4_FAST_KEY, QWEN4_FAST_KEY, context, slot_id)
+        if slot.model_key == STRATA_KEY:
+            strata = getattr(self.runtime, "strata", None)
+            installed = strata.installed() if strata is not None else None
+            if installed is None or installed.max_context_length is None:
+                raise ModelLoadError(tr("The local Qwen4 Strata files are missing."))
+            # The persistent worker allocates GPU memory on first call and stays warm across rounds.
+            context = min(slot.context_length, installed.max_context_length)
+            with self._lock:
+                self._loaded_by_run.add(STRATA_KEY)
+            return Lease(STRATA_KEY, STRATA_KEY, context, slot_id)
         with self._lock:
             loaded = self._loaded_now()
             self._watch_spill(slot, loaded)
@@ -876,6 +909,13 @@ class ModelManager:
 
     def _unload(self, model_key: str) -> None:
         with self._lock:
+            if model_key == QWEN4_FAST_KEY:
+                fast = getattr(self.runtime, "qwen4_fast", None)
+                if fast is not None and getattr(fast, "is_loaded", lambda: False)():
+                    fast.unload()
+                self._granted.pop(model_key, None)
+                self.emit("model.switch", {"phase": "unloaded", "model": model_key})
+                return
             instance = self._instances.pop(model_key, None)
             self._granted.pop(model_key, None)
             if instance is None:
@@ -893,6 +933,16 @@ class ModelManager:
         with self._lock:
             self._loaded_now()
             for key in list(self._loaded_by_run):
+                if key == STRATA_KEY:
+                    strata = getattr(self.runtime, "strata", None)
+                    if strata is not None and getattr(strata, "is_loaded", lambda: False)():
+                        strata.unload()
+                    continue
+                if key == QWEN4_FAST_KEY:
+                    fast = getattr(self.runtime, "qwen4_fast", None)
+                    if fast is not None and getattr(fast, "is_loaded", lambda: False)():
+                        fast.unload()
+                    continue
                 if self._policy_for(key) != LoadingPolicy.KEEP_LOADED:
                     self._unload(key)
 

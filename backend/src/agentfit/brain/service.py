@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from collections import Counter
 from collections.abc import Callable
@@ -67,6 +68,7 @@ CHARS_PER_TOKEN = 3.5
 CONTEXT_ALLOWANCE = 1500
 CODEMAP_SLOT = "codemap"
 _CODEMAP_KV = "brain_codemap"
+_CHAT_NOTE = re.compile(r"^\s*(?:ricorda\s+che\s+|remember\s+that\s+|(?:ricorda|remember)\s*:\s*)(\S.*)", re.IGNORECASE | re.DOTALL)
 
 GUIDE = (
     "## Project memory\n"
@@ -325,9 +327,13 @@ class BrainService:
         self.project(project_id)
         return self.searcher.search(project_id, query, kinds=kinds, limit=limit, strict=strict)
 
-    def graph(self, project_id: str, limit: int = 160) -> Graph:
+    def graph_sessions(self, project_id: str) -> list[dict[str, Any]]:
         self.project(project_id)
-        return self.store.graph(project_id, limit)
+        return self.store.graph_sessions(project_id)
+
+    def graph(self, project_id: str, limit: int = 160, *, run_id: str | None = None) -> Graph:
+        self.project(project_id)
+        return self.store.graph(project_id, limit, run_id=run_id)
 
     def reindex(self, project_id: str) -> int:
         """Embed every memory that has no vector for the model in use. Returns how many were embedded."""
@@ -662,6 +668,27 @@ class BrainSession:
         return head + "\n\n" + "\n\n".join(entries), items
 
     # -- tools --------------------------------------------------------------
+    def save_chat_note(self) -> str:
+        """Store an explicit memory request as the user's own words, even if the model calls no tools."""
+        match = _CHAT_NOTE.match(self.task)
+        if match is None:
+            return ""
+        body = match[1].strip()
+        try:
+            memory, state = self.service.add(
+                self.project.id, kind="note", title=" ".join(body.split())[:MAX_TITLE], body=body,
+                source="user", run_id=self.run_id,
+            )
+        except Exception:
+            log.exception("an explicit memory request could not be saved in run %s", self.run_id)
+            return "The app could not save the requested memory. Tell the user it was not saved."
+        if state != "known" and self.emit is not None:
+            project = self.service.store.project(self.project.id) or self.project
+            self.emit("memory.saved", {
+                "project": project.id, "name": project.name, "saved": {"note": 1}, "by_agents": 0, "total": project.memories,
+            })
+        return f"The app has saved the user's note in this project's permanent memory as #{memory.id}. You can confirm the save."
+
     def call(self, name: str, arguments: dict[str, Any], agent_role: str) -> str:
         if name == RECALL:
             return self._recall(arguments)

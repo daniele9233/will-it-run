@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import shutil
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -325,6 +328,14 @@ def test_custom_folder_is_used_and_the_file_is_linked_into_lmstudio(db, tmp_path
     served = httpx.MockTransport(lambda req: httpx.Response(200, content=body))
     runtime = StubRuntime(str(lm_dir))
     manager = make_manager(db, tmp_path, runtime=runtime, monkeypatch=monkeypatch, http=httpx.Client(transport=served))
+    hardlinks: list[tuple[Path, Path]] = []
+
+    def link_file(source: Path, destination: Path) -> None:
+        hardlinks.append((source, destination))
+        # Materialize the visible fixture bytes without requiring NTFS link privileges.
+        shutil.copyfile(source, destination)
+
+    monkeypatch.setattr("agentfit.downloads.os.link", link_file)
     req = request(size_bytes=len(body), sha256=None, base_dir=str(custom))
     assert manager.plan(req).target_dir == str(custom / "pub" / "Model-GGUF")
     assert manager.outside_lmstudio(str(custom / "pub" / "Model-GGUF"))
@@ -333,6 +344,7 @@ def test_custom_folder_is_used_and_the_file_is_linked_into_lmstudio(db, tmp_path
     link = lm_dir / "pub" / "Model-GGUF" / req.filename
     assert done.status == "completed" and saved.read_bytes() == body
     # Same drive: a hard link, so LM Studio lists the model without a second copy.
+    assert hardlinks == [(saved, link)]
     assert link.exists() and link.read_bytes() == body
     assert "linked into LM Studio" in (done.note or "")
 
@@ -345,14 +357,28 @@ def test_cross_drive_link_falls_back_to_a_junction_when_symlinks_are_refused(db,
     served = httpx.MockTransport(lambda req: httpx.Response(200, content=body))
     manager = make_manager(db, tmp_path, runtime=StubRuntime(str(lm_dir)), monkeypatch=monkeypatch, http=httpx.Client(transport=served))
 
-    def refuse(*args, **kwargs):
+    symlinks: list[tuple[Path, Path]] = []
+    junctions: list[tuple[Path, Path]] = []
+
+    def refuse(source: Path, destination: Path) -> None:
+        symlinks.append((source, destination))
         raise OSError(1314, "A required privilege is not held by the client")
 
+    def create_junction(target: str, link: str) -> None:
+        junctions.append((Path(target), Path(link)))
+        # copytree also verifies that the application removed the empty link directory first.
+        shutil.copytree(target, link)
+
     # Pretend the two folders are on different drives and the user may not create symbolic links.
-    monkeypatch.setattr("agentfit.downloads.os.link", refuse)
+    drive_of = storage.drive_of
+    monkeypatch.setattr(storage, "drive_of", lambda path: "Z:" if Path(path).is_relative_to(lm_dir) else drive_of(path))
     monkeypatch.setattr("agentfit.downloads.os.symlink", refuse)
+    monkeypatch.setitem(sys.modules, "_winapi", SimpleNamespace(CreateJunction=create_junction))
     done = manager.run(manager.enqueue(request(size_bytes=len(body), sha256=None, base_dir=str(custom))).id)
     listed = lm_dir / "pub" / "Model-GGUF" / "Model-Q4_K_M.gguf"
+    saved = custom / "pub" / "Model-GGUF" / listed.name
+    assert symlinks == [(saved, listed)]
+    assert junctions == [(saved.parent, listed.parent)]
     assert done.status == "completed" and "linked into LM Studio" in (done.note or "")
     # LM Studio reads the file through the junction; the data lives only in the chosen folder.
     assert listed.read_bytes() == body

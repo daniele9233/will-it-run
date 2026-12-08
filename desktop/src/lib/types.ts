@@ -665,11 +665,17 @@ export interface ChatTurn {
   queued: string | null;
 }
 
+export type BlenderPreset = "archviz" | "drovex";
+
 export interface ChatInfo {
   id: string;
   title: string;
   /** LM Studio key of the model that answered last. */
   model_key: string;
+  context_length?: "auto" | number | null;
+  blender?: boolean;
+  blender_preset?: BlenderPreset | null;
+  ecc_ids?: string[];
   source: Record<string, unknown>;
   approval?: string;
   /** The folder the last message worked in: the user's, a copy of a repository, or its own. */
@@ -682,6 +688,14 @@ export interface ChatInfo {
 
 export interface ChatDetail extends Omit<ChatInfo, "turns"> {
   turns: ChatTurn[];
+  blender_has_scene?: boolean;
+}
+
+export interface ChatBlenderStatus {
+  available: boolean;
+  status?: "ready" | "missing";
+  path?: string | null;
+  version?: string | null;
 }
 
 export interface RunEvent {
@@ -1222,7 +1236,7 @@ export interface ThreeDLabEngine {
 export interface ThreeDLabStatus { engines: ThreeDLabEngine[]; error: string | null }
 export interface SplatRecording { id: string; model: string; bytes: number; elapsed: number; format: string }
 
-export type VideoInputMode = "keyframes" | "text-to-video";
+export type VideoInputMode = "keyframes" | "text-to-video" | "layout";
 export interface VideoSetupJob { status: string; percent: number; received: number; total: number; file: string; error: string | null }
 export interface VideoSetupStatus {
   job: VideoSetupJob;
@@ -1231,7 +1245,7 @@ export interface VideoSetupStatus {
 }
 export interface VideoModel {
   key: string; name: string; ready: boolean;
-  components: { name: string; visible: boolean; source_present: boolean | null; size_valid: boolean }[];
+  components: { name: string; visible: boolean; source_present: boolean | null; size_valid: boolean; gated?: boolean; page?: string | null }[];
   missing_nodes: string[]; input_mode: VideoInputMode; supports_text_to_video: boolean; max_images: number;
   size_multiple: number; frame_stride: number; frame_offset: number; min_seconds: number;
   turbo_steps: number | null; setup: VideoSetupStatus;

@@ -694,3 +694,112 @@ until `git fetch`: the branch was "ahead 2, behind 1" only after fetching. Befor
 work as an uncommitted local copy, replay the local commits with `git rebase -X theirs origin/master`: the identical
 changes drop out as already upstream and the release commit of the wrong number is dropped whole.
 
+## 2026-11-27 - A video guided by a layout copies the first picture you give it
+
+With Layout to Render, a Look Still that is photographic but not aligned with the layout is copied into the first frames
+and the clip then morphs to the layout (edge recall 0.73 against 0.96). A free Qwen edit of the rendered frame moved the
+camera and invented objects (a pool, a pergola, an arch). What worked: img2img at denoise 0.45 from the layout's own
+rendered frame, then check the contours of the layout drawn over the picture before using it. A realistic result needs
+a realistic Look Still; the 3D layout itself can stay crude, and polishing it (a million instanced leaves) cost hours
+without changing that.
+
+## 2026-11-27 - Do not trust a graph written from a model card; and say when the plan changes
+
+Two avoidable costs in one session. The graph for a gated model was written from its model card because the official
+workflow was not readable; it was wrong (the Look Still goes at RoPE position -1) and only the real file showed it.
+Read the official workflow first when access can be had, or label the graph as unverified. And a change of method
+(from short keyframe clips to a Blender layout) was started without telling the owner why: a continuous camera move
+with an orbit or a fly-through cannot come from chained 2 to 4 second clips, which also drift between clips. Say so
+before building anything that takes hours.
+
+## 2026-11-27 - Shell heredocs mangle Windows paths and apostrophes here
+
+Python written inside a bash heredoc turned `\r`, `\b`, `\a` in a Windows path into control characters (a script that
+parsed no more), and a block with an apostrophe in text ended the heredoc early. Write the file with the editor tools,
+or use forward slashes.
+
+## 2026-12-01 - An externally started ComfyUI hides Will It Run's video model folders
+
+When ComfyUI is started outside Will It Run (e.g. Comfy Desktop 2 or another local app, or left orphaned on port 8188),
+it does not receive Will It Run's launch-only `--extra-model-paths-config video-model-paths.yaml` argument. Every video
+model and RelayVSR scale then reports `weights_ready=True` on disk yet `visible=False` and `ready=False`, and the old
+Restart button failed because `engine.stop()` refused any process not owned by Will It Run. Two fixes prevent the trap:
+register the shared `D:\Models\video\{minimaxh3,ltx25,relayvsr}` folders in ComfyUI's own `extra_model_paths.yaml`
+(ComfyUI's `folder_paths.add_model_folder_path` deduplicates identical paths), and provide `POST /api/images/engine/restart`
+(`ComfyEngine.restart`) which safely restarts an idle local `main.py` ComfyUI process (including its Windows `.venv`
+launcher parent) while still refusing busy queues or non-loopback hosts.
+
+## OpenTelemetry 1.46.0 breaks FastAPI request logging
+
+*Found 2026-12-05 in GitHub Actions run 47388225447.* A fresh install paired
+FastAPI 0.165.1 with the OpenTelemetry API brought in by the Claude SDK.
+FastAPI called `get_logger` with positional arguments that OpenTelemetry 1.46.0
+made keyword-only, so HTTP requests failed even though lint and import checks
+passed. Exclude 1.46.0 in the runtime dependencies so clean CI installs and
+packaged builds both avoid the incompatible release.
+
+## 2026-12-06 - Strata `stage buffer: resource already mapped` under Windows RAM/commit pressure
+
+*Found 2026-12-06 in `backend/src/agentfit/strata.py` and `strata_worker.py` with `strata-q4-lite` 0.1.75.1 (`ecd2427a19c2+cuda12.9`) on RTX 4080 SUPER / 32 GB RAM.*
+During startup, `strata-q4-lite.exe` calls `cudaMallocHost(&stage_buf, 64 MiB)` immediately after mapping elastic expert slabs and pinning ~2.7 GiB of host RAM for the RAM tier (alongside the 10.7 GiB PLE table). When free system RAM / Windows commit dropped near ~18 GiB / ~13.7 GiB (reproduced deterministically with a 5 GiB host allocation), `cudaMallocHost` failed intermittently with `cudaErrorAlreadyMapped` (`elastic experts: stage buffer: resource already mapped`). Because `StrataChat` spawned a brand-new `strata-q4-lite.exe` on every tool round, a single multi-tool Blender chat reloaded ~22 GiB multiple times and repeatedly hit the startup error.
+
+Fix and rule: keep one persistent resident `strata_worker.py --serve` + `strata-q4-lite.exe --serve` process across turns and tool rounds (reusing KV prefixes and cancelling via `STOP`), pass `--ram-reserve-mib` (20% of host RAM, keeping the PLE table in RAM at full speed) with a progressive startup recovery ladder (`40%` reserve, then `--ram-budget-mib 128`), and assign both worker and engine to Windows Job Objects (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) so a hard exit of `willitrun-core.exe` leaves no orphaned GPU process.
+
+## 2026-12-06 - MCP 2.x swallows non-ToolError messages and follow-up history ordering can mislead models
+
+*Found 2026-12-06 while testing Blender MCP (`blender_mcp.py`) and multi-turn edits (`chat.py`).*
+First, `mcp.server.mcpserver.MCPServer` converts any exception other than `mcp.server.mcpserver.exceptions.ToolError` into a generic `"Error executing tool <name>"`, hiding Blender Python syntax and runtime errors from the model. Wrap `BlenderError` as `MCPToolError` inside MCP tool handlers so the real diagnostic returns to the model.
+Second, appending `## The conversation so far` after the new user message with only `"The message above this section is the new one"` caused Qwen4 on turn 2 to re-answer turn 1's completed prompt instead of calling `blender_execute` to modify the scene. Restating the new request at the bottom under `## Current request (new — answer and act on this now, not the completed turns above)` keeps earlier tests intact while making follow-up edits invoke tools reliably.
+
+## 2026-12-06 - Strata `--kv q4_0` crashes on elastic KV decode growth, and inline `exec(compile(code))` floods Blender tracebacks
+
+*Found 2026-12-06 during a real Jamaica biplane chat run in Will It Run 0.4.15.*
+Two independent bugs combined to fail a long multi-round Blender turn:
+1. `blender_mcp.py` embedded the model's entire script as a string literal on line 1 of `job.py` (`exec(compile({code!r}, ...))`). On any runtime error, Python 3.13 printed the entire 3+ KB script plus 3+ KB of `^^^^` carets before the exception line, so truncation hid the actual error from Qwen4 and caused 6 blind retries that grew the prompt past 20,800 tokens. Writing the user script to a separate `blender_script.py` file and executing it by path keeps tracebacks under ~250 characters with the exact failing line and exception.
+2. In `strata-q4-lite.exe` 0.1.75.1, `--kv q4_0` deterministically crashes with `ERR forward: logits D2H: an illegal memory access was encountered` at decode token 1,005 above 20,840 prompt tokens (both at 512K and 131K context) when the elastic KV cache grows during decode. Switching `strata_worker.py` to `--kv int8` (Strata's own Qwen4 default) passed 16K, 20.8K, and 24.8K prompts + 1,500 decode tokens each across 12 elastic KV growth crossings at ~130 tok/s with zero errors. In addition, `strata_worker.py` now tears down the resident engine immediately on any fatal CUDA `ERR` so retries never hit `Broken pipe` on a poisoned process.
+
+
+
+
+## 2026-12-07 - Keep Git transport and NTFS privileges outside unit test assumptions
+
+The Git workspace tests use a fresh bundle of the local test repository for clone
+and pull. This still exercises Git's checkout and fast-forward behavior. The test
+asserts the original GitHub command before adapting it to bundle transport, which
+does not support shallow cloning. Git's spawned MSYS shell is restricted in some
+Windows test environments.
+
+The download tests simulate file-link creation at the Windows API boundary.
+They assert the exact hard-link and directory-junction targets, simulate rejected
+cross-volume symlinks, and verify that the downloaded file remains readable through
+the LM Studio layout. This keeps the tests independent of the runner's filesystem
+privileges and preserves the application's normal choice of link type.
+
+## 2026-12-08 - qwen4_fast streams cannot be cancelled at the server
+
+*Found 2026-12-08 while wiring `qwen4_fast.py` into Chat on Windows 11, RTX 4080
+SUPER 16 GB, 32 GB RAM.*
+The qwen4_fast `tools/serve.py` holds the engine process and reads its native
+`GEN` output until `DONE`; it has no cancel route. Closing the HTTP response on
+Stop only stops the SSE writes, while the server keeps draining the generation
+so the next command stays in sync. The app therefore treats a broken stream as
+a reason to kill the server process tree and reload on the next turn. The cost
+is a cold start (the 15 GB trunk plus 11.5 GB PLE table) after Stop, not a
+stuck GPU.
+
+Two installation notes for the same engine: the Hugging Face `snapshot_download`
+with Xet stalled at 8/10 on this network; resuming the two large files directly
+with `curl -C -` completed them. And the IQ3_XXS track needs about 15.0 GB on
+the card plus 11.5 GB pinned host RAM, so Blender or another GPU application
+must be closed before starting it on a 16 GB card.
+
+The same Windows/sm_89 build crashed in prefill for every batch above 16
+tokens. `compute-sanitizer --tool memcheck` named `k_moe_gu_silu_q8_pf<22>`:
+threads 17..63 read past `x_q8`/`sorted_tok` on a partial 64-token tile, and
+the full 64-token tile failed too. `CUDA_LAUNCH_BLOCKING=1` only moved the same
+illegal access to the next copy, so the asynchronous error was not a copy bug.
+The safe configuration is `pf_chunk = 16` plus `d_out_ids` allocated for
+`max(pf_chunk, max_verify_T)`; decode stays 187–396 tok/s, prefill drops to
+~850–1,010 tok/s. Do not restore `pf_chunk=512` or a 64/16 tile loop without
+an upstream kernel fix: both were reproduced as corrupting reads.
+

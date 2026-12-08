@@ -129,8 +129,9 @@ class Recorder:
     def _tool(self, payload: dict[str, Any]) -> None:
         tool, status, node = payload.get("tool"), payload.get("status"), str(payload.get("node") or "")
         arguments = payload.get("arguments") or {}
-        if tool in ("write_file", "delete_file") and status == "success":
-            path = text.clean_path(str(arguments.get("path") or ""))
+        saved = payload.get("saved_file")
+        if status == "success" and (tool in ("write_file", "delete_file") or saved):
+            path = text.clean_path(str(saved or arguments.get("path") or ""))
             if path:
                 self.changed[path] = {"agent": self._role(node), "deleted": tool == "delete_file"}
                 self.timeline.append(("file", path))

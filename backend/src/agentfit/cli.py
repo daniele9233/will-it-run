@@ -909,6 +909,14 @@ def _exit_with_parent(pid: int) -> None:
     def watch() -> None:
         while psutil.pid_exists(pid):
             time.sleep(2.0)
+        try:
+            from agentfit.app import _default_services
+
+            if _default_services is not None:
+                _default_services.strata.close()
+                _default_services.qwen4_fast.close()
+        except Exception:
+            pass
         os._exit(0)
 
     threading.Thread(target=watch, daemon=True, name="parent-watch").start()

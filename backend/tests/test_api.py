@@ -2,20 +2,29 @@
 
 from __future__ import annotations
 
+import io
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from agentfit import storage
+from agentfit import ecc, storage
 from agentfit.api.server import create_app
 from agentfit.app import AppServices
+from agentfit.brain import BrainService
+from agentfit.chat import ChatService
 from agentfit.config import Settings
 from agentfit.db import Database
 from agentfit.events import EventBus
 from agentfit.lmstudio.models import InstalledModel, LMStudioInstall
+from agentfit.strata import CONTEXT as STRATA_CONTEXT
+from agentfit.strata import KEY as STRATA_KEY
+from agentfit.strata import PLE as STRATA_PLE
+from agentfit.strata_worker import choose_context
+from agentfit.workflows import tools
 from agentfit.workflows.runner import RunManager
 from conftest import load_profile
 from fakes import FakeRuntime, auto_reply, tool_call
@@ -94,6 +103,239 @@ def test_installed_models_with_fit(api):
     (card,) = data["cards"]
     assert card["installed"] and card["installed_key"] == "qwen3-14b" and card["fit"]["category"] == "PERFECT"
     assert data["total_bytes"] == INSTALLED.size_bytes
+
+
+@pytest.mark.parametrize(("selection", "window", "prompt_tokens"), [
+    (None, STRATA_CONTEXT, 520_129),
+    ("auto", STRATA_CONTEXT, 520_129),
+    (131_072, 131_072, 65),
+])
+def test_chat_routes_the_legacy_qwen4_key_to_strata_without_lmstudio(api, monkeypatch, selection, window, prompt_tokens):
+    # This test is about Strata: keep the optional qwen4_fast model out of the list
+    # whether or not its 27 GB weights are installed on the machine running the suite.
+    monkeypatch.setattr(api.services.qwen4_fast, "installed", lambda: None)
+    api.runtime.installed = [INSTALLED, InstalledModel(model_key="ple-import", display_name="PLE table", filename=STRATA_PLE)]
+    api.runtime.online = False
+    strata = api.services.strata
+    native = InstalledModel(model_key=STRATA_KEY, display_name="Compact", format="strata", max_context_length=STRATA_CONTEXT)
+    monkeypatch.setattr(strata, "installed", lambda: native)
+    seen = []
+
+    def complete(messages, **options):
+        seen.append((list(messages), options))
+        options["on_context"](window, prompt_tokens)
+        return {
+            "choices": [{"message": {"content": "PRONTO"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": prompt_tokens, "completion_tokens": 3},
+        }
+
+    monkeypatch.setattr(strata, "complete", complete)
+    api.services.runs.runtime = api.services.models_runtime
+    choices = api.get("/api/chats/models").json()["models"]
+    assert [row["model_key"] for row in choices] == [STRATA_KEY, INSTALLED.model_key]
+    legacy = api.services.chats.create("Qwen4 chat", STRATA_KEY)["id"]
+    message = "START " + (" stone" * (520_000 if prompt_tokens > 131_072 else 60)) + " END"
+    response = api.post(f"/api/chats/{legacy}/messages", json={
+        "message": message, "model_key": STRATA_KEY, "context_length": selection,
+    })
+    assert response.status_code == 200
+    run = response.json()["run"]
+    for _ in range(100):
+        if api.services.runs.get(run).status in {"completed", "failed"}:
+            break
+        time.sleep(0.02)
+    chat = api.get(f"/api/chats/{legacy}").json()
+    assert chat["context_length"] == selection
+    turn = chat["turns"][0]
+    assert turn["answer"] == "PRONTO"
+    initial, measured = [event["payload"] for event in turn["events"] if event["type"] == "node.context"]
+    assert initial["estimated"] and initial["output_tokens"] is None
+    assert measured == {
+        "model_key": STRATA_KEY, "context_length": window,
+        "input_tokens": prompt_tokens, "output_tokens": 3, "estimated": False,
+    }
+    (messages, options), = seen
+    assert message in messages[-1]["content"]
+    assert options["max_tokens"] == 16_384
+    assert {tool["function"]["name"] for tool in options["tools"]} >= {"list_dir", "write_file", "read_file"}
+    assert options["context_length"] == window and options["auto_context"] is (selection == "auto")
+
+
+def test_strata_auto_context_uses_the_smallest_tier_that_fits():
+    assert choose_context(STRATA_CONTEXT, 32_768, True) == 32_768
+    assert choose_context(STRATA_CONTEXT, 32_769, True) == 65_536
+    assert choose_context(STRATA_CONTEXT, 65_537, True) == 131_072
+    assert choose_context(STRATA_CONTEXT, 131_072, True) == 131_072
+    assert choose_context(STRATA_CONTEXT, 131_073, True) == 262_144
+    assert choose_context(STRATA_CONTEXT, 262_145, True) == STRATA_CONTEXT
+    assert choose_context(STRATA_CONTEXT, 1000, False) == STRATA_CONTEXT
+    assert choose_context(STRATA_CONTEXT, 1000, True, current=65_536) == 65_536
+
+
+def test_qwen4_writes_in_the_connected_folder_and_can_use_blender(api, monkeypatch, tmp_path):
+    from agentfit import blender, blender_mcp
+
+    native = InstalledModel(model_key=STRATA_KEY, display_name="Compact", max_context_length=STRATA_CONTEXT)
+    monkeypatch.setattr(api.services.strata, "installed", lambda: native)
+    monkeypatch.setattr(blender, "find_executable", lambda: tmp_path / "blender.exe")
+    api.services.runs.runtime = api.services.models_runtime
+    brain = BrainService(api.services.db)
+    api.services.runs._brain = brain
+    script = iter([
+        tool_call("write_file", path="index.html", content="<h1>Biplane</h1>"),
+        tool_call(blender_mcp.EXECUTE, code="import bpy"),
+        {"content": "Saved."},
+    ])
+
+    def complete(messages, *, tools, **options):
+        assert blender_mcp.EXECUTE in {item["function"]["name"] for item in tools}
+        return {"choices": [{"message": next(script), "finish_reason": "stop"}]}
+
+    def invoke(workspace, name, arguments, cancelled, timeout):
+        assert workspace == tmp_path and name == blender_mcp.EXECUTE
+        assert arguments == {"code": "import bpy"}
+        (workspace / blender_mcp.SCENE_NAME).write_bytes(b"mock blend")
+        return "Saved Scene.blend (10 bytes) in the workspace."
+
+    monkeypatch.setattr(api.services.strata, "complete", complete)
+    monkeypatch.setattr(blender_mcp, "call", invoke)
+    result = api.post("/api/chats", json={"message": "Build the scene", "model_key": STRATA_KEY,
+                                         "workspace": str(tmp_path), "blender": True})
+    assert result.status_code == 200, result.text
+    ids = result.json()
+    assert wait_for_run(api, ids["run"])["run"]["status"] == "completed"
+    assert (tmp_path / "index.html").read_text(encoding="utf-8") == "<h1>Biplane</h1>"
+    chat = api.get(f"/api/chats/{ids['chat']}").json()
+    assert chat["blender_has_scene"] and chat["turns"][0]["answer"] == "Saved."
+    execution = next(event["payload"] for event in chat["turns"][0]["events"] if event["payload"].get("tool") == blender_mcp.EXECUTE)
+    assert execution["risk"] == "high"
+    project = brain.lookup({"kind": "folder"}, tmp_path)
+    assert project is not None
+    assert any(item.kind == "change" and blender_mcp.SCENE_NAME in item.files for item in brain.memories(project.id))
+
+
+@pytest.mark.parametrize(("preset", "instruction"), [("archviz", "blockout"), ("drovex", "procedural build-up")])
+def test_blender_preset_feeds_fresh_camera_previews_back_to_vision(api, monkeypatch, tmp_path, preset, instruction):
+    import base64
+
+    from agentfit import blender, blender_mcp
+
+    native = InstalledModel(model_key=STRATA_KEY, display_name="Compact", vision=True, max_context_length=STRATA_CONTEXT)
+    monkeypatch.setattr(api.services.strata, "installed", lambda: native)
+    monkeypatch.setattr(blender, "find_executable", lambda: tmp_path / "blender.exe")
+    api.services.runs.runtime = api.services.models_runtime
+    reference = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII="
+    passes: list[bytes] = []
+    summary = {"views": [{"frame": 1, "camera": "Camera", "location": [0, 0, 5]}],
+               "layout": "horizontal", "fps": 24, "duration": None}
+    edits: list[str] = []
+
+    def invoke(workspace, name, arguments, _cancelled, _timeout, *, helpers):
+        assert name == blender_mcp.EXECUTE
+        assert helpers is True
+        edits.append(arguments["code"])
+        (workspace / blender_mcp.SCENE_NAME).write_text(arguments["code"], encoding="utf-8")
+        return "Saved Scene.blend."
+
+    def preview(workspace, run_id, _cancelled):
+        image = b"\x89PNG\r\n\x1a\n" + (workspace / blender_mcp.SCENE_NAME).read_bytes()
+        passes.append(image)
+        path = blender_mcp.preview_path(run_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(image)
+        return image, summary
+
+    def complete(messages, **_options):
+        assert instruction in messages[0]["content"]
+        images = [part["image_url"]["url"] for message in messages if isinstance(message.get("content"), list)
+                  for part in message["content"] if part["type"] == "image_url"]
+        assert images == [reference] + (
+            ["data:image/png;base64," + base64.b64encode(passes[-1]).decode("ascii")] if passes else []
+        )
+        message = tool_call(blender_mcp.EXECUTE, code=f"# pass {len(passes) + 1}") if len(passes) < 2 else {"content": "Reviewed."}
+        return {"choices": [{"message": message, "finish_reason": "stop"}]}
+
+    monkeypatch.setattr(api.services.strata, "complete", complete)
+    monkeypatch.setattr(blender_mcp, "call", invoke)
+    monkeypatch.setattr(blender_mcp, "render_preview", preview)
+    body = {"message": "Build an animated chip", "model_key": STRATA_KEY, "workspace": str(tmp_path),
+            "images": [reference], "blender": True, "blender_preset": preset}
+    assert api.post("/api/chats", json={**body, "blender": False}).status_code == 400
+    assert api.post("/api/chats", json={**body, "blender_preset": "unknown"}).status_code == 422
+    result = api.post("/api/chats", json=body)
+    assert result.status_code == 200, result.text
+    ids = result.json()
+    assert wait_for_run(api, ids["run"])["run"]["status"] == "completed"
+    chat_path = f"/api/chats/{ids['chat']}"
+    chat = api.get(chat_path).json()
+    assert chat["blender_preset"] == preset
+    assert chat["turns"][0]["answer"] == "Reviewed."
+    assert edits == ["# pass 1", "# pass 2"]
+    events = [e["payload"] for e in chat["turns"][0]["events"] if e["type"] == "blender.preview"]
+    assert [event["status"] for event in events] == ["running", "success", "running", "success"]
+    assert api.get(f"{chat_path}/blender/preview/{ids['run']}").content == passes[-1]
+    assert api.get(f"/api/chats/other/blender/preview/{ids['run']}").status_code == 404
+
+
+def test_chat_sends_attachments_to_the_vision_runtime(api, monkeypatch):
+    native = InstalledModel(model_key=STRATA_KEY, display_name="Compact", vision=True, max_context_length=STRATA_CONTEXT)
+    monkeypatch.setattr(api.services.strata, "installed", lambda: native)
+    api.services.runs.runtime = api.services.models_runtime
+    image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII="
+
+    def complete(messages, **options):
+        text, attachment = next(m["content"] for m in messages if m["role"] == "user")
+        assert "Describe the image" in text["text"]
+        assert "Video frames, in chronological order: clip.mp4" in text["text"]
+        assert attachment == {"type": "image_url", "image_url": {"url": image}}
+        return {"choices": [{"message": {"content": "Square."}, "finish_reason": "stop"}]}
+
+    monkeypatch.setattr(api.services.strata, "complete", complete)
+    request = {"message": "Describe the image", "model_key": STRATA_KEY}
+    assert api.post("/api/chats", json={**request, "images": ["https://example.test/a.png"]}).status_code == 400
+    result = api.post("/api/chats", json={
+        **request, "images": [image], "attachment_labels": ["Video frames, in chronological order: clip.mp4"],
+    })
+    assert result.status_code == 200, result.text
+    ids = result.json()
+    assert wait_for_run(api, ids["run"])["run"]["status"] == "completed"
+    chat = api.get(f"/api/chats/{ids['chat']}").json()
+    assert chat["turns"][0]["answer"] == "Square."
+
+
+def test_ecc_selection_installs_guides_and_reopens_a_chat_with_them(api, monkeypatch, tmp_path):
+    root = tmp_path / "ecc"
+    monkeypatch.setattr(ecc, "_root", lambda: root)
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("skills/tdd-workflow/SKILL.md", "Start with a failing test.")
+        bundle.writestr("skills/tdd-workflow/references/test.md", "Test checklist.")
+        bundle.writestr("skills/tdd-workflow/scripts/script.py", "raise RuntimeError()")
+        bundle.writestr("LICENSE", "MIT")
+    monkeypatch.setattr(ecc, "_git", lambda folder, *args: archive.getvalue() if args[0] == "archive" else b"")
+    catalog = api.get("/api/ecc/catalog").json()
+    assert "tdd-workflow" in catalog["profiles"]["developer"]
+    assert api.post("/api/ecc/install", json={"ids": ["../tdd"]}).status_code == 400
+    install = api.post("/api/ecc/install", json={"ids": ["tdd-workflow"]})
+    assert install.status_code == 200, install.text
+    assert next(item for item in install.json()["items"] if item["id"] == "tdd-workflow")["installed"]
+    location = root / ecc.REVISION / "skills" / "tdd-workflow"
+    assert (location / "references" / "test.md").is_file()
+    assert not (location / "scripts" / "script.py").exists()
+
+    api.runtime.script["Assistant"] = [tool_call("read_file", path=str(location / "references" / "test.md")), "Ready.", "Still ready."]
+    first = api.post("/api/chats", json={"model_key": "qwen3-14b", "message": "/tdd-workflow", "ecc_ids": ["tdd-workflow"]})
+    assert first.status_code == 200, first.text
+    first_data = first.json()
+    wait_for_run(api, first_data["run"])
+    url = f"/api/chats/{first_data['chat']}"
+    chat = api.get(url).json()
+    assert chat["ecc_ids"] == ["tdd-workflow"]
+    assert any(e["payload"].get("output") == "Test checklist." for e in chat["turns"][0]["events"])
+    second = api.post(f"{url}/messages", json={"model_key": "qwen3-14b", "message": "Continue."})
+    assert second.status_code == 200, second.text
+    wait_for_run(api, second.json()["run"])
+    assert "Start with a failing test." in api.runtime.calls[-1]["messages"][0]["content"]
 
 
 def test_search_with_uncensored_filter(api):
@@ -528,6 +770,85 @@ def test_a_chat_without_a_folder_keeps_its_files_from_one_message_to_the_next(ap
     # The model was loaded for the first message and was still there for the second: a chat does not reload it each time.
     assert api.runtime.load_calls == ["qwen3-14b"] and api.runtime.unload_calls == [] and "qwen3-14b" in api.runtime.loaded
     api.delete(f"/api/chats/{first['chat']}")
+
+
+def test_chat_loads_the_requested_skill_after_git_in_the_same_turn(api, tmp_path, monkeypatch):
+    def clone(command, ctx, **kwargs):
+        assert command == ["git", "clone", "https://github.com/haidrrrry/claude-remotion-skill.git"]
+        skill = ctx.workspace / "claude-remotion-skill" / "remotion-motion-graphics" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\nname: remotion-motion-graphics\n---\nFrame inspection is mandatory.", encoding="utf-8")
+        return "exit code 0"
+
+    monkeypatch.setattr(tools, "_run", clone)
+    ignored = tmp_path / ".claude" / "skills" / "other-tool" / "SKILL.md"
+    ignored.parent.mkdir(parents=True)
+    ignored.write_text("Unrelated workflow instructions", encoding="utf-8")
+    api.runtime.script["Assistant"] = [
+        tool_call("git", args="clone https://github.com/haidrrrry/claude-remotion-skill.git"),
+        "Using Remotion.",
+        "Still using Remotion.",
+    ]
+    first = api.post("/api/chats", json={
+        "message": "Installa questa skill https://github.com/haidrrrry/claude-remotion-skill.git e usa Remotion.",
+        "workspace": str(tmp_path), "model_key": "qwen3-14b",
+    })
+    assert first.status_code == 200, first.text
+    data = first.json()
+    wait_for_run(api, data["run"])
+    prompts = [call["messages"][0]["content"] for call in api.runtime.calls]
+    assert "Frame inspection is mandatory." not in prompts[0]
+    assert "Frame inspection is mandatory." in prompts[1]
+    assert "Unrelated workflow instructions" not in prompts[1]
+    assert "claude-remotion-skill/remotion-motion-graphics/SKILL.md" in prompts[1]
+    second = api.post(f"/api/chats/{data['chat']}/messages", json={
+        "message": "Usa la skill Remotion con le foto.", "workspace": str(tmp_path), "model_key": "qwen3-14b",
+    })
+    assert second.status_code == 200, second.text
+    wait_for_run(api, second.json()["run"])
+    assert "Frame inspection is mandatory." in api.runtime.calls[-1]["messages"][0]["content"]
+
+
+def test_a_private_chat_recalls_a_user_note_after_reopening_the_database(tmp_path, monkeypatch):
+    path = tmp_path / "chat.sqlite"
+    model = "qwen3-14b"
+    opts = {"model_key": model, "workspace": None, "protect_existing": False,
+            "source": {"kind": "none"}, "approval": "ask"}
+    db = Database(path)
+    brain = BrainService(db)
+    runtime = FakeRuntime({"Assistant": ["Saved."]})
+    manager = RunManager(db, runtime, checkpoint_path=":memory:", brain=brain)
+    chat = ChatService(db, manager)
+    note = "la camera Antares deve usare una focale di 28 mm"
+    entry = chat.create("Promemoria", model)
+    record = chat.send(entry["id"], f"Ricorda che {note}", **opts)
+    assert manager.wait(record.id, timeout=10).status == "completed"
+    project = brain.lookup({"kind": "folder"}, chat.workspace(entry["id"]))
+    assert project is not None
+    assert any(item.kind == "note" and item.source == "user" and item.body == note for item in brain.memories(project.id))
+    assert any(event["type"] == "memory.saved" for event in manager.events(record.id))
+    db.close()
+
+    db = Database(path)
+    brain = BrainService(db)
+    runtime = FakeRuntime({"Assistant": ["28 mm."]})
+    manager = RunManager(db, runtime, checkpoint_path=":memory:", brain=brain)
+    chat = ChatService(db, manager)
+    # An older note must still reach the model when its turn has left the prompt history.
+    monkeypatch.setattr(chat, "history", lambda *args, **kwargs: None)
+    record = chat.send(entry["id"], "Quale focale per la camera Antares?", **opts)
+    assert manager.wait(record.id, timeout=10).status == "completed"
+    assert any(event["type"] == "memory.recalled" for event in manager.events(record.id))
+    context = runtime.calls[-1]["messages"][1]["content"]
+    assert "From earlier sessions" in context and note in context
+    assert "Ricorda che" not in context
+    other = chat.create("Altra chat", model)
+    separate = chat.send(other["id"], "Quale focale per la camera Antares?", **opts)
+    assert manager.wait(separate.id, timeout=10).status == "completed"
+    assert note not in runtime.calls[-1]["messages"][1]["content"]
+    chat.delete(entry["id"])
+    assert brain.lookup({"kind": "folder"}, chat.workspace(entry["id"])) is None
+    db.close()
 
 
 def test_context_advice_says_what_fits_and_how_it_is_known(api):

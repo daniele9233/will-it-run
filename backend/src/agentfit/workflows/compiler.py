@@ -10,6 +10,7 @@ for all sources. Human approval uses LangGraph ``interrupt`` and resumes through
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -28,9 +29,11 @@ from langgraph.graph import StateGraph
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
+from agentfit import blender_mcp
 from agentfit.brain import service as memory_tools
 from agentfit.runtime import ModelRuntime
-from agentfit.workflows import checks, conditions, schemas, tools
+from agentfit.strata import KEY as STRATA_KEY
+from agentfit.workflows import checks, conditions, schemas, tools, workspace_skills
 from agentfit.workflows.dsl import END, START, AgentDef, ApprovalDef, CheckDef, Escalation, WorkflowDef
 from agentfit.workflows.model_manager import AUTO_WORKING_NEED, ModelLoadError, ModelManager
 
@@ -46,6 +49,7 @@ CALIBRATION_MIN_TOKENS = 1024
 CONTEXT_FULL_SHARE = 0.9
 # Turns cut short by a full context that are sent again without counting as an attempt.
 CONTEXT_FULL_TURNS = 2
+BLENDER_REVIEW_PASSES = 3
 
 
 class RunCancelled(Exception):
@@ -149,6 +153,10 @@ class AgentProgress:
     # True while the agent has only its writing tools (``AgentDef.focus_after_idle_rounds``); a change of a file ends it.
     focused: bool = False
     focuses: int = 0
+    workspace_skill_prompt: str = ""
+    blender_edits: int = 0
+    blender_review_pending: bool = False
+    blender_review_message: dict[str, Any] | None = None
 
 
 @dataclass
@@ -175,6 +183,9 @@ class RunContext:
     emit_live: EmitFn | None = None
     # The run's view of its project's permanent memory (``agentfit.brain.BrainSession``). None: no memory.
     brain: Any = None
+    images: tuple[str, ...] = ()
+    blender_review: bool = False
+    chat_request: str = ""
 
     def check_cancelled(self) -> None:
         if self.cancelled.is_set():
@@ -370,7 +381,7 @@ def _render_evidence(documents: list[dict[str, Any]], limit: int) -> str:
 
 def build_messages(
     agent: AgentDef, state: WorkflowState, definition: WorkflowDef, context_tokens: int | None = None,
-    *, memory: str = "", memory_guide: str = "",
+    *, memory: str = "", memory_guide: str = "", images: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     """Build the prompt for the context the model is actually loaded with.
 
@@ -435,9 +446,13 @@ def build_messages(
     ]
     if comments:
         sections.append("## Human feedback\n" + "\n".join(comments))
+    task_content: str | list[dict[str, Any]] = "\n\n".join(sections)
+    if images:
+        task_content = [{"type": "text", "text": task_content},
+                        *({"type": "image_url", "image_url": {"url": image}} for image in images)]
     return [
         {"role": "system", "content": render_system_prompt(agent, memory_guide, tool_budget(agent, state))},
-        {"role": "user", "content": "\n\n".join(sections)},
+        {"role": "user", "content": task_content},
     ]
 
 
@@ -597,7 +612,9 @@ def output_budget(ctx: RunContext, agent: AgentDef, messages: list[dict[str, Any
 
 def _message_chars(message: dict[str, Any]) -> int:
     calls = message.get("tool_calls")
-    return len(str(message.get("content") or "")) + (len(json.dumps(calls)) if calls else 0)
+    content = message.get("content") or ""
+    chars = sum(len(part.get("text", "")) for part in content) if isinstance(content, list) else len(str(content))
+    return chars + (len(json.dumps(calls)) if calls else 0)
 
 
 # An argument of an earlier tool call longer than this is replaced by its opening when room is short.
@@ -737,12 +754,38 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
         progress.instance_id = lease.instance_id
         progress.context_length = lease.context_length
         tool_chars = len(json.dumps(kwargs["tools"])) if kwargs.get("tools") else 0
-        removed = fit_messages(progress.messages, lease.context_length, tool_chars, progress.chars_per_token)
-        if removed:
-            ctx.emit("node.trimmed", {"node": agent.id, "characters": removed, "context_length": lease.context_length})
-        kwargs.setdefault("max_tokens", output_budget(ctx, agent, progress.messages, tool_chars))
+        if lease.model_key == STRATA_KEY:
+            # Strata counts the actual prompt tokens, including its chat template.
+            kwargs.setdefault("max_tokens", 6144 if ctx.blender_review else MAX_OUTPUT_TOKENS)
+            kwargs["context_length"] = lease.context_length
+            kwargs["auto_context"] = bool(slot and slot.auto_tune)
+            kwargs["check_cancelled"] = ctx.check_cancelled
+        else:
+            removed = fit_messages(progress.messages, lease.context_length, tool_chars, progress.chars_per_token)
+            if removed:
+                ctx.emit("node.trimmed", {"node": agent.id, "characters": removed, "context_length": lease.context_length})
+            kwargs.setdefault("max_tokens", output_budget(ctx, agent, progress.messages, tool_chars))
         progress.budget = int(kwargs["max_tokens"])
         prompt_chars = sum(_message_chars(m) for m in progress.messages) + tool_chars
+        if ctx.definition.workflow.category == "chat":
+            estimate = {
+                "model_key": lease.model_key,
+                "context_length": lease.context_length,
+                "input_tokens": round(prompt_chars / progress.chars_per_token),
+                "output_tokens": None,
+                "estimated": True,
+            }
+            if lease.model_key == STRATA_KEY:
+                def report_context(context_length: int, input_tokens: int) -> None:
+                    progress.context_length = context_length
+                    estimate.update(context_length=context_length, input_tokens=input_tokens)
+                    ctx.emit("node.context", dict(estimate))
+
+                kwargs["on_context"] = report_context
+            else:
+                ctx.emit("node.context", estimate)
+        else:
+            estimate = None
         live: LiveText | None = None
         if getattr(ctx.runtime, "supports_streaming", False) and ctx.emit_live is not None:
             live = LiveText(ctx, agent)
@@ -761,6 +804,14 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
         finally:
             if live is not None:
                 live.flush()
+    if estimate is not None:
+        usage = response.get("usage") or {}
+        input_tokens = usage.get("prompt_tokens")
+        output_tokens = usage.get("completion_tokens")
+        if isinstance(input_tokens, int) and input_tokens > 0 and isinstance(output_tokens, int) and output_tokens >= 0:
+            ctx.emit("node.context", {
+                **estimate, "input_tokens": input_tokens, "output_tokens": output_tokens, "estimated": False,
+            })
     _usage(progress, response, time.perf_counter() - started, prompt_chars)
     return response
 
@@ -900,6 +951,8 @@ def _run_tool_call(ctx: RunContext, agent: AgentDef, progress: AgentProgress, ca
         return _run_memory_call(ctx, agent, name, arguments)
     if name not in agent.tools or name not in tools.TOOLS:
         return f"ERROR: tool '{name}' is not available to this agent"
+    if ctx.blender_review and name == blender_mcp.EXECUTE and progress.blender_edits >= BLENDER_REVIEW_PASSES:
+        return "ERROR: All three Blender passes were used. Give the final answer based on the saved scene and its preview."
     if progress.focused and name not in KEPT_WHEN_FOCUSED:
         # The model still calls what it did a moment ago, though it was not offered the tool: not run.
         return (f"ERROR: '{name}' is taken away until you change a file ({progress.idle_rounds} rounds without a change). "
@@ -930,6 +983,11 @@ def _run_tool_call(ctx: RunContext, agent: AgentDef, progress: AgentProgress, ca
     try:
         output = tools.execute(name, arguments, ctx.tool_ctx)
         status = "success"
+        if name == blender_mcp.EXECUTE and output.startswith(f"Saved {blender_mcp.SCENE_NAME} ("):
+            event["saved_file"] = blender_mcp.SCENE_NAME
+        if ctx.blender_review and name == blender_mcp.EXECUTE:
+            progress.blender_edits += 1
+            progress.blender_review_pending = True
     except tools.ToolError as exc:
         output, status = f"ERROR: {exc}", "error"
     except Exception as exc:
@@ -943,6 +1001,42 @@ def _run_tool_call(ctx: RunContext, agent: AgentDef, progress: AgentProgress, ca
         {**event, "status": status, "output": output, "duration": round(time.perf_counter() - started, 2)},
     )
     return output
+
+
+def _review_blender(ctx: RunContext, agent: AgentDef, progress: AgentProgress) -> None:
+    progress.blender_review_pending = False
+    if progress.blender_review_message is not None:
+        progress.blender_review_message["content"] = "An earlier camera preview was superseded."
+    event = {"node": agent.id, "pass": progress.blender_edits}
+    ctx.emit("blender.preview", {**event, "status": "running"})
+    try:
+        image, summary = blender_mcp.render_preview(ctx.tool_ctx.workspace, ctx.run_id, ctx.cancelled.is_set)
+    except (blender_mcp.BlenderError, OSError) as exc:
+        ctx.check_cancelled()
+        reason = str(exc)[-1200:]
+        ctx.emit("blender.preview", {**event, "status": "error", "reason": reason})
+        progress.messages.append({
+            "role": "user", "content": f"Blender could not render the latest scene: {reason}. "
+            "Correct the cause if there is another pass. Do not claim a visual check succeeded.",
+        })
+        return
+    ctx.check_cancelled()
+    ctx.emit("blender.preview", {**event, "status": "success", **summary})
+    order = "left to right" if summary["layout"] == "horizontal" else "top to bottom"
+    cue = (
+        f"Will It Run automatically rendered the current .blend. Sample views are shown {order}: "
+        f"{json.dumps(summary['views'])}. Measured duration: {summary['duration']} s at {summary['fps']} fps. "
+        "Compare the real preview with the brief and any original images. "
+    )
+    remaining = BLENDER_REVIEW_PASSES - progress.blender_edits
+    cue += (f"You have {remaining} correction pass(es) if a material issue is visible." if remaining else
+            "All build passes are used. Report what the scene actually does and any remaining issues. Do not promise another edit.")
+    message = {"role": "user", "content": [
+        {"type": "text", "text": cue},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(image).decode("ascii")}},
+    ]}
+    progress.blender_review_message = message
+    progress.messages.append(message)
 
 
 def _run_memory_call(ctx: RunContext, agent: AgentDef, name: str, arguments: dict[str, Any]) -> str:
@@ -1098,6 +1192,7 @@ def _tool_loop(ctx: RunContext, agent: AgentDef, progress: AgentProgress) -> Non
     writing_schemas = [schema for schema in tool_schemas if (schema.get("function") or {}).get("name") in KEPT_WHEN_FOCUSED]
     budget = progress.max_rounds or agent.max_tool_rounds
     while True:
+        refresh_skills = progress.rounds == 0
         ran = bool(progress.queue)
         changed = False
         stamp = workspace_stamp(ctx.tool_ctx.workspace) if ran and agent.idle_watches_workspace else None
@@ -1105,11 +1200,18 @@ def _tool_loop(ctx: RunContext, agent: AgentDef, progress: AgentProgress) -> Non
             call = progress.queue[0]
             result = _run_tool_call(ctx, agent, progress, call)
             name = str((call.get("function") or {}).get("name") or "")
+            if name in WRITING_TOOLS or name in {"git", "powershell", "run_python"}:
+                refresh_skills = True
             if name in KEPT_WHEN_FOCUSED and not call.get("error") and not result.startswith(("ERROR", "DENIED")):
                 changed = True
             result = _unrepeated(progress, call, name, result)
             progress.messages.append({"role": "tool", "tool_call_id": call.get("id") or "call", "content": result})
             progress.queue.pop(0)
+        if ctx.chat_request and refresh_skills:
+            guide = workspace_skills.prompt(ctx.tool_ctx.workspace, ctx.chat_request)
+            system = progress.messages[0]
+            system["content"] = system["content"].removesuffix(progress.workspace_skill_prompt) + guide
+            progress.workspace_skill_prompt = guide
         if stamp is not None and not changed:
             changed = workspace_stamp(ctx.tool_ctx.workspace) != stamp
         left = budget - progress.rounds
@@ -1123,6 +1225,8 @@ def _tool_loop(ctx: RunContext, agent: AgentDef, progress: AgentProgress) -> Non
             }
         if ran and _watch_idle(ctx, agent, progress, changed):
             return
+        if progress.blender_review_pending:
+            _review_blender(ctx, agent, progress)
         if progress.rounds >= budget:
             progress.messages.append(
                 {"role": "user", "content": "Tool budget used up. Do not call more tools; conclude with what you have."}
@@ -1343,7 +1447,8 @@ def run_agent(ctx: RunContext, agent: AgentDef, state: WorkflowState) -> dict[st
                 read["project_memory"] = checks.digest(memory)
                 ctx.emit("memory.recalled", {"node": agent.id, "role": agent.role, "items": recalled, "characters": len(memory), "sha256": read["project_memory"]})
         progress = AgentProgress(
-            messages=build_messages(agent, state, ctx.definition, lease.context_length, memory=memory, memory_guide=guide),
+            messages=build_messages(agent, state, ctx.definition, lease.context_length, memory=memory, memory_guide=guide,
+                                    images=ctx.images),
             instance_id=lease.instance_id,
             context_length=lease.context_length,
             # Later calls of this agent need the context its prompt was built for, no more.

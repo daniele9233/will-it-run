@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from agentfit.events import EventBus
-from agentfit.imagegen import eros_max, ltx25, ltx25_layout, minimax_h3, pi_h3
+from agentfit.imagegen import anyflow, eros_max, ltx25, ltx25_layout, minimax_h3, pi_h3
 from agentfit.imagegen import video_catalog as catalog
 from agentfit.imagegen.comfy import ComfyUnavailable
 from agentfit.imagegen.video import VideoRequest, VideoStudio, check_request, workflow
@@ -38,6 +38,8 @@ class FakeVideoClient:
     def object_info(self):
         classes = set()
         for selected in catalog.PROFILES:
+            if selected.key == anyflow.KEY:
+                continue
             graph = workflow(check_request(selected), {role: name for role, name, _ in selected.requirements()}, "check")
             classes |= {node["class_type"] for node in graph.values()}
         return {name: {} for name in classes}
@@ -103,6 +105,29 @@ def finish(studio):
 
 def files(key: str) -> dict[str, str]:
     return {role: name for role, name, _ in catalog.profile(key).requirements()}
+
+
+def test_anyflow_uses_its_own_runtime_and_gallery_when_comfy_is_down(studio, monkeypatch):
+    request = VideoRequest(model_key=anyflow.KEY, prompt="A crane shot.", seed=7)
+    assert (request.input_mode, request.frames, request.steps) == ("text-to-video", 81, 4)
+    with pytest.raises(ValidationError):
+        VideoRequest(model_key=anyflow.KEY, prompt="A crane shot.", duration_seconds=10)
+    with pytest.raises(ValidationError):
+        VideoRequest(model_key=anyflow.KEY, prompt="A crane shot.", images=["ref.png"])
+
+    monkeypatch.setattr(studio.images.client, "available", lambda: False)
+    monkeypatch.setattr(studio.anyflow, "status", ready_status)
+
+    def render(received, output, cancelled):
+        assert received == request and not cancelled()
+        output.write_bytes(b"native-video")
+
+    monkeypatch.setattr(studio.anyflow, "render", render)
+    video = studio.generate(request)
+    assert finish(studio)["status"] == "done"
+    assert studio.file(video["id"]).read_bytes() == b"native-video"
+    assert studio.gallery()[0]["request"]["fps"] == 16
+    assert studio.images.client.graph is None
 
 
 def assert_connected(graph: dict) -> None:
@@ -433,7 +458,7 @@ def test_video_api_keeps_guards_validation_playback_and_deletion(studio, monkeyp
         assert client.post("/api/videos/gallery/unknown/save", json={"path": str(tmp_path / "export.mp4")}).status_code == 401
         client.headers["Authorization"] = "Bearer test"
         state = client.get("/api/videos/status").json()
-        assert [m["key"] for m in state["models"]] == [minimax_h3.KEY, pi_h3.KEY, eros_max.KEY, ltx25.KEY, ltx25_layout.KEY]
+        assert [m["key"] for m in state["models"]] == [minimax_h3.KEY, pi_h3.KEY, eros_max.KEY, ltx25.KEY, anyflow.KEY, ltx25_layout.KEY]
         assert state["models"][0]["max_images"] == 9
         assert all(model["supports_text_to_video"] for model in state["models"] if model["input_mode"] != "layout")
         assert client.post("/api/videos/models/invented/setup").status_code == 404

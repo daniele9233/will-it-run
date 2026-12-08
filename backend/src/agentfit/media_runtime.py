@@ -11,6 +11,8 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import httpx
 
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -153,7 +155,11 @@ def digest_file(path: Path, algorithm: str = "sha256", *, git_blob: bool = False
     return digest.hexdigest()
 
 
-def checked_snapshot(repository: str, target: Path, *, client: httpx.Client | None = None) -> dict[str, Any]:
+def checked_snapshot(
+    repository: str, target: Path, *, client: httpx.Client | None = None,
+    select: Callable[[str], bool] | None = None,
+    progress: Callable[[str, int, int], None] | None = None,
+) -> dict[str, Any]:
     """Fetch published sizes/digests, reserve space, download at an immutable revision and verify bytes."""
     import httpx
 
@@ -173,6 +179,8 @@ def checked_snapshot(repository: str, target: Path, *, client: httpx.Client | No
         for item in info["siblings"]:
             name = item["rfilename"]
             if name.startswith(".") or name.lower().endswith((".md", ".png", ".jpg", ".mp4", ".wav")):
+                continue
+            if select is not None and not select(name):
                 continue
             safe_member(name)
             lfs = item.get("lfs") or {}
@@ -198,7 +206,11 @@ def checked_snapshot(repository: str, target: Path, *, client: httpx.Client | No
             required = sum(item["bytes"] for item in pending) + max(item["bytes"] for item in pending) + reserve
             if disk.free < required:
                 raise ModelDiskSpaceError(target, disk.free, required, reserve)
+        total = sum(item["bytes"] for item in files)
+        completed = total - sum(item["bytes"] for item in pending)
         for item in pending:
+            if progress is not None:
+                progress(item["path"], completed, total)
             destination = target / safe_member(item["path"])
             destination.parent.mkdir(parents=True, exist_ok=True)
             partial = destination.with_name(destination.name + ".partial")
@@ -214,13 +226,19 @@ def checked_snapshot(repository: str, target: Path, *, client: httpx.Client | No
                             if written > item["bytes"]:
                                 raise ValueError("The downloaded file exceeds its published size.")
                             stream.write(chunk)
+                            if progress is not None:
+                                progress(item["path"], completed + written, total)
                 if partial.stat().st_size != item["bytes"] or digest_file(partial, "sha1" if len(item["digest"]) == 40 else "sha256", git_blob=len(item["digest"]) == 40) != item["digest"]:
                     raise ValueError("Model checksum verification failed.")
                 partial.replace(destination)
+                completed += item["bytes"]
             finally:
                 partial.unlink(missing_ok=True)
         manifest = {"repository": repository, "revision": revision, "files": files}
-        (target / "verified.json").write_text(json.dumps(manifest), encoding="utf-8")
+        manifest_path = target / "verified.json"
+        pending_manifest = manifest_path.with_suffix(".tmp")
+        pending_manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        pending_manifest.replace(manifest_path)
         return manifest
     finally:
         if own_client:

@@ -4,7 +4,7 @@
 
 Read this first, then the card of the package you will touch. For symbols, lines and callers use `codegraph explore "<question>"`; for what happened before, `willitrun memory search`. Rules and commands are in `AGENTS.md`.
 
-218 Python files (54,114 lines) · 1103 public symbols · 200 HTTP routes · 23 tables · 68 test files (1422 tests) · 96 UI files (24,042 lines).
+220 Python files (54,382 lines) · 1105 public symbols · 200 HTTP routes · 23 tables · 68 test files (1424 tests) · 96 UI files (24,065 lines).
 
 ## Backend packages (`backend/src/agentfit/<name>/`)
 
@@ -14,13 +14,13 @@ Read this first, then the card of the package you will touch. For symbols, lines
 | `arena` | The Arena: reliability tests for models, checked by code and never by another model. | 51 | 9,607 | cloud, core, fit, workflows | `arena.md` |
 | `benchmark` | Local measurement | 1 | 237 | core, hardware, lmstudio | `benchmark.md` |
 | `brain` | The Project Brain: the permanent memory of each project. | 13 | 3,097 | core | `brain.md` |
-| `catalog` | Discovery, search, classification, scoring | 8 | 1,655 | core, fit, hardware, lmstudio | `catalog.md` |
+| `catalog` | Discovery, search, classification, scoring | 8 | 1,658 | core, fit, hardware, lmstudio | `catalog.md` |
 | `clone` | Clone a site: an address in, a project on this PC out (ai-site-cloner, driven by the model the person chooses). | 20 | 7,584 | core, workflows | `clone.md` |
 | `cloud` | Cloud models (Claude, ChatGPT, DeepSeek, Gemini) next to the local ones. | 5 | 1,132 | core | `cloud.md` |
-| `core` | Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, events, paths, downloads, chat, runtime, i18n. | 41 | 7,227 | api, arena, benchmark, brain, catalog, clone, cloud, fit, hardware, imagegen, lmstudio, locales, teams, workflows | `core.md` |
+| `core` | Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, events, paths, downloads, chat, runtime, i18n. | 41 | 7,245 | api, arena, benchmark, brain, catalog, clone, cloud, fit, hardware, imagegen, lmstudio, locales, teams, workflows | `core.md` |
 | `fit` | Quantization tables, memory, speed, fit categories | 6 | 1,005 | core, hardware | `fit.md` |
 | `hardware` | Detection and the usable-memory budget | 6 | 1,029 | core | `hardware.md` |
-| `imagegen` | Image generation and editing through ComfyUI. | 33 | 7,859 | core, hardware | `imagegen.md` |
+| `imagegen` | Image generation and editing through ComfyUI. | 35 | 8,106 | core, hardware | `imagegen.md` |
 | `lmstudio` | CLI wrapper, REST client, runtime | 6 | 1,364 | core, fit, hardware | `lmstudio.md` |
 | `locales` | Translation catalogs, keyed by the English text. | 2 | 948 |  | `locales.md` |
 | `teams` | AI team builder: specializations, roles, model assignment and resource planning. | 5 | 2,538 | catalog, cloud, core, fit, hardware, lmstudio, workflows | `teams.md` |
@@ -53,6 +53,7 @@ Read this first, then the card of the package you will touch. For symbols, lines
 | `LOCALIZATION.md` | Localization | Will It Run ships in English and Italian. |
 | `MEMORY.md` | Project Brain | Every project has a permanent memory: how it is built, what was decided, which files were changed and why, what went wrong and what fixed it. |
 | `MODEL_SCORING.md` | Model fit and scoring | Code: `backend/src/agentfit/fit` (fit) and `backend/src/agentfit/catalog/scoring.py` (score). |
+| `QWEN4_ANYFLOW.md` | Qwen4 and AnyFlow 2.0 on a 16 GB RTX GPU | Reviewed 2026-12-04 for Windows 11, RTX 4080 SUPER and 32 GB of system RAM. The GPU reported 16,376 MiB total and 14,878 MiB free during the hardware… |
 | `QWEN_3D_QUALITY.md` | Qwen 3D quality trial — 2026-11-01 | The owner requested a new, more detailed Japanese garden in the same stylized direction as Cloud Sanctuary, with research into the author's repositor… |
 | `RELEASING.md` | Releasing | Every new version of Will It Run is published as a [GitHub release](https://github.com/daniele9233/will-it-run/releases) with the installer and its S… |
 | `SCREENS.md` | Screenshots | Immagini di ogni schermata dell'app, a 1600×1000 (la finestra è 1440×900, quindi il layout è quello reale o più largo). |
@@ -61,10 +62,11 @@ Read this first, then the card of the package you will touch. For symbols, lines
 | `VIDEO_STUDIO.md` | Video studio | The Videos page is embedded in Will It Run below Images. |
 | `WINDOWS.md` | Windows | Will It Run version 1 targets Windows 11 x64 and nothing else. |
 | `WORKFLOWS.md` | Workflows | A workflow is a graph of agents, human approval gates and conditional edges. |
-| `RELEASE_NOTES_<version>.md` | Release notes | One file per published version: 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6, 0.4.7. |
+| `RELEASE_NOTES_<version>.md` | Release notes | One file per published version: 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6, 0.4.7, 0.4.8, 0.4.9, 0.4.10, 0.4.13, 0.4.14, 0.4.17. |
 
 ## Scripts (`scripts/`)
 
+- `scripts/benchmark_long_context.py`: Measure decode with an occupied context on a local llama-server.
 - `scripts/build_context.py`: Write ``docs/map/``: a map of Will It Run made from the code itself, for any LLM that has to change it.
 - `scripts/build_locale.py`: Check and build the Italian UI catalog.
 - `scripts/build_seed_catalog.py`: Build Will It Run's offline seed catalog from llmfit's model database.

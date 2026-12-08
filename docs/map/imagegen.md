@@ -10,11 +10,13 @@ Image generation and editing through ComfyUI.
 
 | File | Lines | What it is | Public symbols | Tests |
 |---|---:|---|---|---|
+| `imagegen/anyflow.py` | 130 | Optional, isolated AnyFlow 2.0 runtime for the official Wan2.1 text-to-video adapter. | **AnyFlowSetup** | test_video.py |
+| `imagegen/anyflow_worker.py` | 70 | Entry point run by AnyFlow's isolated interpreter. | main() |  |
 | `imagegen/catalog.py` | 207 | Which image models this PC can generate with, and which components each one needs. | **CatalogError**, **ModelProfile**, profiles(), by_key(), flavour_of(), from_checkpoint() | test_imagegen.py |
-| `imagegen/comfy.py` | 257 | A small client for ComfyUI's HTTP API. | **ComfyError**, **ComfyUnavailable**, **ComfyClient**, produced_images(), status_message() | test_imagegen.py, test_video.py |
+| `imagegen/comfy.py` | 259 | A small client for ComfyUI's HTTP API. | **ComfyError**, **ComfyUnavailable**, **ComfyClient**, produced_images(), status_message() | test_imagegen.py, test_video.py |
 | `imagegen/components.py` | 932 | The parts a model is made of, what is already on disk, and how to fetch what is missing. | **ComponentError**, **DiskFull**, **ComponentDef**, **Resolved**, **Resolver**, **Download**, **ComponentStore**, definitions(), definition() +2 more | test_imagegen.py, test_importer.py |
 | `imagegen/data/comfy_nodes/WillItRun-LTX/__init__.py` | 51 | Will It Run: one LTX guide node for ComfyUI, installed by the Layout to Render setup. | **WillItRunLTXVReferenceGuide**, **WillItRunLtxExtension**, comfy_entrypoint() |  |
-| `imagegen/engine.py` | 439 | Finding, starting and stopping the ComfyUI on this PC. | **EngineError**, **Install**, **ComfyEngine**, find_install() | test_imagegen.py, test_importer.py |
+| `imagegen/engine.py` | 450 | Finding, starting and stopping the ComfyUI on this PC. | **EngineError**, **Install**, **ComfyEngine**, find_install() | test_imagegen.py, test_importer.py |
 | `imagegen/eros_max.py` | 67 | 10Eros-Max v1.0 (TenStrip), a community finetune of MiniMax H3, on native ComfyUI nodes. | transformer_assets(), assets(), workflow() | test_video.py, test_video_setup.py |
 | `imagegen/hi3d.py` | 153 | Optional local Hi3D refinement, sharing the 3D queue and gallery. | **Hi3DRequest**, **Hi3DStudio** | test_hi3d.py |
 | `imagegen/hi3d_worker.py` | 199 | Executed only in the isolated Linux Hi3D environment; GPU imports stay inside refine(). | progress(), digest(), manifest_digest(), asset_path(), stamps(), ready(), prepare(), transfer_source_colors(), refine() +1 more | test_hi3d.py |
@@ -35,8 +37,8 @@ Image generation and editing through ComfyUI.
 | `imagegen/trellis_blender.py` | 185 | Blender background script: decimation, high-to-low PBR/normal bake, Draco/WebP. | progress(), main() |  |
 | `imagegen/trellis_web_worker.py` | 81 | Isolated Blender web export runner; executed in WSL, never in the core. | progress(), prepare(), main() |  |
 | `imagegen/trellis_worker.py` | 285 | Executed by the isolated TRELLIS.2 runtime, never imported by the core. | progress(), configure_pipeline(), asset_path(), configure_export(), prepare(), prepare_asset(), main() | test_trellis.py |
-| `imagegen/video.py` | 533 | Local video studio (MiniMax H3 FL2VA, LTX-2.5), sharing the Images engine and keeping MP4s in app data. | **VideoRequest**, **VideoStudio**, workflow(), check_request() | test_relayvsr.py, test_video.py, test_video_collections.py +3 |
-| `imagegen/video_catalog.py` | 87 | Explicit local video profiles; the selected quantizations never change silently. | **VideoProfile**, profile(), assets() | test_video.py, test_video_finish.py, test_video_layout.py +1 |
+| `imagegen/video.py` | 561 | Local video studio (MiniMax H3 FL2VA, LTX-2.5), sharing the Images engine and keeping MP4s in app data. | **VideoRequest**, **VideoStudio**, workflow(), check_request() | test_relayvsr.py, test_video.py, test_video_collections.py +3 |
+| `imagegen/video_catalog.py` | 93 | Explicit local video profiles; the selected quantizations never change silently. | **VideoProfile**, profile(), assets() | test_video.py, test_video_finish.py, test_video_layout.py +1 |
 | `imagegen/video_collections.py` | 130 | Prompt collections: finished videos kept with every prompt and setting that made them. | **CollectionKeyframe**, **CollectionEntry**, **VideoCollection**, **VideoCollectionStore** | test_video_collections.py |
 | `imagegen/video_finish.py` | 133 | Local hero-video finishing: motion interpolation, Lanczos scaling and verified MP4s. | **VideoCancelled**, tools(), probe(), finish() | test_relayvsr.py, test_video.py, test_video_finish.py |
 | `imagegen/video_progress.py` | 112 | Observed ComfyUI node/step progress; stage weights are not time estimates. | **VideoProgress**, **ProgressStream** | test_video_progress.py, test_video_setup.py |

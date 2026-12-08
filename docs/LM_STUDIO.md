@@ -187,3 +187,8 @@ and validates the result against the schema itself.
 - API authentication enabled in LM Studio: enter the token in Settings → Runtime. It is
   stored in your settings file, sent as a bearer token, never returned to the UI and
   never logged.
+
+## Qwen4-35B-A3B
+
+The model card exposes an explicit full-context load request. The [Qwen4 and AnyFlow study](QWEN4_ANYFLOW.md)
+covers the 4-bit variants, standalone llama.cpp MTP and expert cache, and how to measure with an occupied context.

@@ -362,6 +362,8 @@ def test_sharded_gguf_counts_as_one_file_with_summed_size():
     ]
     models, _ = files_from_siblings("r", siblings, None)
     assert len(models) == 1 and models[0].size_bytes == 42
+    assert [part.size_bytes for part in models[0].shards] == [30, 12]
+    assert files_from_siblings("r", siblings[:1], None)[0] == []
 
 
 def test_name_size_wins_when_metadata_disagrees():

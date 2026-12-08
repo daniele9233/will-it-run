@@ -22,23 +22,24 @@ const H3 = "minimax-h3-fl2va";
 const LAYOUT = "ltx25-layout-to-render";
 const PI_H3 = "pi-h3-dwd";
 const EROS_MAX = "eros-max-h3";
+const ANYFLOW = "anyflow2-wan21";
 const INITIAL: Recipe = { model_key: H3, image: "", images: [], prompt: "", duration_seconds: 10, width: 1344, height: 768, frames: 243, fps: 24, steps: 20, cfg: 1, seed: -1, turbo: false };
-const SIZES: Record<string, [number, number][]> = { [H3]: [[960, 544], [1152, 640], [1344, 768]], [PI_H3]: [[864, 480], [960, 544], [1152, 640], [1344, 768]], [EROS_MAX]: [[768, 448], [960, 544], [1152, 640], [1344, 768]], "ltx25-keyframes": [[1024, 576], [1280, 704]] };
+const SIZES: Record<string, [number, number][]> = { [H3]: [[960, 544], [1152, 640], [1344, 768]], [PI_H3]: [[864, 480], [960, 544], [1152, 640], [1344, 768]], [EROS_MAX]: [[768, 448], [960, 544], [1152, 640], [1344, 768]], "ltx25-keyframes": [[1024, 576], [1280, 704]], [ANYFLOW]: [[832, 480]] };
 const inputStyle = "w-full rounded-md border border-line bg-bg p-2 text-sm text-ink";
 
-function SetupPanel({ title, setup, endpoint, busy, job, ready, onAction }: {
-  title: string; setup: VideoSetupStatus; endpoint: string; busy: boolean; job: boolean; ready: boolean;
+function SetupPanel({ title, setup, endpoint, busy, job, ready, isolated, onAction }: {
+  title: string; setup: VideoSetupStatus; endpoint: string; busy: boolean; job: boolean; ready: boolean; isolated: boolean;
   onAction: (run: () => Promise<unknown>) => void;
 }) {
   const running = setup.job.status === "running";
   return <section className="my-3 grid gap-3 border-y border-line py-3 text-sm" aria-label={t("{model} setup", { model: title })}>
-    <p className="text-ink-2">{t("The upstream recipe recommends {gb} GB VRAM. Smaller GPUs are experimental.", { gb: setup.recommended_vram_gb })}{setup.environment.vram_gb != null && <> {t("Detected VRAM: {gb} GB", { gb: setup.environment.vram_gb.toFixed(1) })}</>}</p>
+    <p className="text-ink-2">{isolated ? t("AnyFlow uses its own local runtime and BF16 weights with CPU offload. Performance on 16 GB is experimental.") : t("The upstream recipe recommends {gb} GB VRAM. Smaller GPUs are experimental.", { gb: setup.recommended_vram_gb })}{setup.environment.vram_gb != null && <> {t("Detected VRAM: {gb} GB", { gb: setup.environment.vram_gb.toFixed(1) })}</>}</p>
     <p className="break-all text-xs text-ink-3">{t("Verified model files")}: {setup.models_dir}</p>
     {setup.environment.error && <p role="alert" className="text-warn">{setup.environment.error}</p>}
     {(!setup.weights_ready || !setup.source_ready) && <Button className="justify-self-start" disabled={busy || running || job || !setup.environment.ready} onClick={() => onAction(() => api.post(endpoint))}>{t("Set up {model} locally", { model: title })}</Button>}
-    {running && <><p role="status">{t("Downloading and verifying {model}", { model: title })} · {setup.job.percent}% · {(setup.job.received / 1e9).toFixed(1)} / {(setup.job.total / 1e9).toFixed(1)} GB</p><progress max={100} value={setup.job.percent} aria-label={t("{model} setup progress", { model: title })} className="h-2 w-full accent-accent" /><p className="break-all text-xs text-ink-3">{setup.job.file}</p><Button className="justify-self-start" onClick={() => onAction(() => api.post(`${endpoint}/cancel`))}>{t("Cancel setup")}</Button></>}
+    {running && <><p role="status">{t("Downloading and verifying {model}", { model: title })} · {setup.job.percent}% {setup.job.total > 0 && <> · {(setup.job.received / 1e9).toFixed(1)} / {(setup.job.total / 1e9).toFixed(1)} GB</>}</p><progress max={100} value={setup.job.percent} aria-label={t("{model} setup progress", { model: title })} className="h-2 w-full accent-accent" /><p className="break-all text-xs text-ink-3">{setup.job.file}</p><Button className="justify-self-start" onClick={() => onAction(() => api.post(`${endpoint}/cancel`))}>{t("Cancel setup")}</Button></>}
     {setup.job.error && <p role="alert" className="text-bad">{setup.job.error}</p>}
-    {setup.weights_ready && setup.source_ready && !ready && <p className="text-ink-2">{t("Setup is verified. Start or restart the shared engine to load the node and model folders.")}</p>}
+    {setup.weights_ready && setup.source_ready && !ready && !isolated && <p className="text-ink-2">{t("Setup is verified. Start or restart the shared engine to load the node and model folders.")}</p>}
   </section>;
 }
 
@@ -66,6 +67,7 @@ export function VideosPage() {
   const generationJob = job?.kind === "upscale" ? undefined : job;
   const model = status.data?.models.find(m => m.key === recipe.model_key);
   const limit = model?.max_images ?? 9;
+  const isAnyFlow = recipe.model_key === ANYFLOW;
   const isPiH3 = recipe.model_key === PI_H3;
   const isErosMax = recipe.model_key === EROS_MAX;
   const isH3 = recipe.model_key === H3 || isPiH3 || isErosMax;
@@ -74,7 +76,7 @@ export function VideosPage() {
   const settingUp = status.data?.models.some(m => m.setup.job.status === "running");
   const multiple = model?.size_multiple ?? 32;
   const resolutions = (SIZES[recipe.model_key] ?? [[1280, 704]]).map(([w, h]) => (portrait ? [h, w] : [w, h]).map(n => Math.ceil(n / multiple) * multiple));
-  const duration = recipe.duration_seconds ?? 10;
+  const duration = isAnyFlow ? 5 : recipe.duration_seconds ?? 10;
   const nativeFrames = videoFrameCount(model, duration);
   const times = manualTimes && manualTimes.length === keyframes.length ? manualTimes : defaultKeyframeTimes(keyframes.length, duration);
   const timesProblem = keyframeTimesProblem(times, duration);
@@ -86,6 +88,7 @@ export function VideosPage() {
     setKeyframes(kept);
     const [w, h] = SIZES[key]?.at(-1) ?? [chosen.defaults.width, chosen.defaults.height];
     setRecipe(r => ({ ...r, model_key: key, input_mode: chosen.input_mode, ...chosen.defaults, turbo: false,
+      duration_seconds: key === ANYFLOW ? 5 : r.duration_seconds,
       images: kept.map(item => item.name), image: kept[0]?.name ?? "",
       width: portrait ? h : w, height: portrait ? w : h }));
   }
@@ -207,7 +210,7 @@ export function VideosPage() {
           {(status.data?.models ?? []).map(m =><option key={m.key} value={m.key}>{m.name}{m.ready ? ` · ${t("Ready")}` : ""}</option>)}
         </select>
       </label>
-      {model?.supports_text_to_video && <label className="my-3 grid max-w-xs gap-2 text-sm font-semibold">{t("Generation mode")}
+      {model?.supports_text_to_video && model.max_images > 0 && <label className="my-3 grid max-w-xs gap-2 text-sm font-semibold">{t("Generation mode")}
         <Select value={recipe.input_mode ?? model.input_mode} disabled={busy || !!job} onChange={e => setRecipe(r => ({ ...r, input_mode: e.target.value as VideoInputMode }))}>
           <option value="keyframes">{t("Keyframes")}</option>
           <option value="text-to-video">{t("Text-to-Video")}</option>
@@ -216,14 +219,14 @@ export function VideosPage() {
       {model && !layoutMode && <div className="my-3 grid gap-1 text-sm">
         {textToVideo ? <p className="text-ink-2">{t("The model generates the entire scene, including the first frame, from your prompt.")}</p> : <><strong className="text-accent">{videoInputLabel(model.max_images)}</strong><p className="text-ink-2">{videoInputDescription()}</p><p className="text-ink-2">{isErosMax ? t("10Eros-Max: a community finetune of MiniMax H3 with the 8-step Turbo already built in, so there is no Turbo switch. It shares the MiniMax H3 encoder and VAEs, keeps synchronized audio and uses dense attention. The first and last pictures are the trained first/last-frame task; pictures in between are pinned to their frames. Unofficial and not from MiniMax: check the H3 licence before sharing results.") : isPiH3 ? t("pi-H3 DWD: few-step distillation of MiniMax H3 FL2VA that skips the video VAE decoder. Shares the MiniMax H3 base weights and keeps synchronized audio. 4 steps, or a 2-step Turbo draft.") : isH3 ? t("MiniMax H3 FL2VA: the highest quality. The first and last pictures are its trained first/last-frame task; pictures in between are pinned to their frames. 20 steps, or an 8-step Turbo draft.") : t("LTX-2.5: fast drafts and iterations. Half-resolution pass, x2 latent upscaler and a refinement pass, with every picture pinned to its frame.")}</p></>}
       </div>}
-      {model && (!layoutMode || !model.ready || model.setup.job.status === "running") && <SetupPanel title={model.name} setup={model.setup} endpoint={`/api/videos/models/${model.key}/setup`} busy={busy} job={!!job} ready={model.ready} onAction={action} />}
+      {model && (!layoutMode || !model.ready || model.setup.job.status === "running") && <SetupPanel title={model.name} setup={model.setup} endpoint={`/api/videos/models/${model.key}/setup`} busy={busy} job={!!job} ready={model.ready} isolated={isAnyFlow} onAction={action} />}
       {!layoutMode && <div className="my-3 rounded-lg border border-line bg-bg p-3 text-sm"><strong>1920 × 1080 · 16:9 · 30 FPS · {duration} s</strong><p className="mt-1 text-ink-2">{t("Final MP4 for a desktop hero. Motion interpolation adds new frames; Lanczos scaling produces Full HD. This is upscaled output.")}</p></div>}
       {status.data && !status.data.finishing.ready && <p role="alert" className="text-warn">{t("Local FFmpeg and FFprobe are needed to finish Full HD videos.")}</p>}
       <details className="mt-2 text-xs" open={layoutMode ? undefined : true}>
         <summary className="cursor-pointer text-ink-2">{t("Verified model files")}</summary>
         <div className="mt-1 grid gap-1">{model?.components.map(c => <div key={c.name} className="flex gap-2"><span className={c.visible ? "text-ok" : "text-warn"}>{c.visible ? t("Ready") : !c.size_valid ? t("Incomplete model file") : c.source_present ? t("Restart engine to detect the local file") : t("Not available to the engine")}</span><span className="break-all text-ink-2">{c.name}</span>{c.gated && !c.visible && c.page && <span className="text-ink-3">{t("Gated: accept its conditions on {page} with your Hugging Face account and sign in on this PC with hf auth login.", { page: c.page })}</span>}</div>)}</div>
       </details>
-      {!status.data?.available && <p className="mt-2 text-sm text-warn">{t("Start the shared Images and Videos engine here.")}</p>}
+      {!isAnyFlow && !status.data?.available && <p className="mt-2 text-sm text-warn">{t("Start the shared Images and Videos engine here.")}</p>}
       {!!model?.missing_nodes.length && <p className="mt-2 text-sm text-warn">{t("Missing engine nodes")}: {model?.missing_nodes.join(", ")}</p>}
     </section>
     <div className={layoutMode ? "grid items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : "grid items-start gap-5 xl:grid-cols-[420px_1fr]"}>
@@ -254,7 +257,7 @@ export function VideosPage() {
 
         <label className="grid gap-1 text-sm">{textToVideo ? t("Describe the scene and movement") : t("Describe the movement")}<textarea ref={promptInput} className={inputStyle} rows={7} value={recipe.prompt} onChange={e => setRecipe({ ...recipe, prompt: e.target.value })} /></label>
         <div className="grid gap-1 rounded-md border border-line bg-bg p-2 text-xs text-ink-2">
-          {textToVideo ? <p>{t("Describe the subject, setting and light, then the subject's action and the camera movement in order. Include the sounds you want to hear.")}</p> : <>
+          {textToVideo ? <p>{(isAnyFlow ? t("Describe the subject, light, action and camera movement. Wan2.1 produces silent video.") : t("Describe the subject, setting and light, then the subject's action and the camera movement in order. Include the sounds you want to hear."))}</p> : <>
             <p>{isH3 ? t("Describe the path between the pictures: camera movement, speed and what changes. The official MiniMax H3 layout (frame alignment, soundscape, music) is added for you. Optional last lines: \"Sound: ...\" and \"Music: ...\".") : t("Describe the path between the pictures in one paragraph: camera movement, speed and what changes. The keyframe instruction is added for you.")}</p>
             <p>{t("For one continuous shot, write it as a single shot: name the camera moves in order (push in, dive, arc, glide), say \"no cuts\", and leave enough seconds between two very different pictures.")}</p>
           </>}
@@ -263,10 +266,10 @@ export function VideosPage() {
         <p className="text-xs text-ink-2">{t("Higher generation resolutions and longer clips need more memory and time. The final file is always 1920 × 1080 at 30 FPS.")}</p>
         <div className="grid grid-cols-2 gap-3">
           <label className="grid gap-1 text-sm">{t("Generation resolution")}<select className={inputStyle} value={`${recipe.width}x${recipe.height}`} onChange={e => { const [width = 1280, height = 704] = e.target.value.split("x").map(Number); setRecipe({ ...recipe, width, height }); }}>{resolutions.map(([w, h]) => <option key={`${w}x${h}`} value={`${w}x${h}`}>{w} × {h}</option>)}</select></label>
-          <label className="grid gap-1 text-sm">{t("Duration")}<select className={inputStyle} value={duration} onChange={e => { setRecipe({ ...recipe, duration_seconds: Number(e.target.value) }); setManualTimes(null); }}>{Array.from({ length: 16 - (model?.min_seconds ?? 5) }, (_, i) => i + (model?.min_seconds ?? 5)).map(n => <option key={n} value={n}>{n} s · {n * 30} {t("frames")}</option>)}</select></label>
+          <label className="grid gap-1 text-sm">{t("Duration")}<select className={inputStyle} value={duration} onChange={e => { setRecipe({ ...recipe, duration_seconds: Number(e.target.value) }); setManualTimes(null); }}>{Array.from({ length: isAnyFlow ? 1 : 16 - (model?.min_seconds ?? 5) }, (_, i) => i + (model?.min_seconds ?? 5)).map(n => <option key={n} value={n}>{n} s · {n * 30} {t("frames")}</option>)}</select></label>
         </div>
         {model?.turbo_steps != null && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!recipe.turbo} disabled={busy || !!job} onChange={e => setRecipe({ ...recipe, turbo: e.target.checked })} />{t("Turbo draft · {steps} steps (faster, slightly softer motion)", { steps: model.turbo_steps })}</label>}
-        <p className="text-xs text-ink-2">{t("Generated at {fps} FPS · {frames} frames, then motion interpolation to 30 FPS. Generated audio is preserved in the MP4.", { fps: model?.defaults.fps ?? 24, frames: nativeFrames })}</p>
+        <p className="text-xs text-ink-2">{isAnyFlow ? t("AnyFlow denoises in four steps at 16 FPS. The Full HD export interpolates to 30 FPS.") : t("Generated at {fps} FPS · {frames} frames, then motion interpolation to 30 FPS. Generated audio is preserved in the MP4.", { fps: model?.defaults.fps ?? 24, frames: nativeFrames })}</p>
         <label className="grid gap-1 text-sm">{t("Seed (-1 = random)")}<input className={inputStyle} type="number" min={-1} max={2147483647} value={recipe.seed} onChange={e => setRecipe({ ...recipe, seed: Number(e.target.value) })} /></label>
         <Button variant="primary" icon={<Play size={14} />} loading={busy} disabled={!model?.ready || !status.data?.finishing.ready || (!textToVideo && (keyframes.length === 0 || !!timesProblem)) || !recipe.prompt.trim() || !!job} onClick={() => void generate()}>{t("Generate video")}</Button>
         {(generationJob || last) && <VideoJobProgress job={(generationJob || last)!} />}

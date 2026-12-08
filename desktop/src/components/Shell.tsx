@@ -152,7 +152,7 @@ function StatusArea() {
   const loaded = live?.loaded.length ?? 0;
 
   return (
-    <div className="grid gap-2.5 border-t border-line px-4 py-3 text-xs">
+    <div className="grid shrink-0 gap-2.5 border-t border-line px-4 py-3 text-xs">
       <button
         type="button"
         onClick={() => navigate("settings")}

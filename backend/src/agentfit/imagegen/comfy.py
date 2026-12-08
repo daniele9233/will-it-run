@@ -20,6 +20,8 @@ from typing import Any
 
 import httpx
 
+from agentfit.i18n import tr
+
 
 class ComfyError(Exception):
     """The engine answered, and refused: a bad graph, a node error, a missing model."""
@@ -179,9 +181,9 @@ class ComfyClient:
 
     def queue_state(self) -> dict[str, Any]:
         data = self._json(self._request("GET", "/queue", timeout=10.0))
-        if not isinstance(data, dict):
-            return {"running": 0, "pending": 0}
-        return {"running": len(data.get("queue_running") or []), "pending": len(data.get("queue_pending") or [])}
+        if not isinstance(data, dict) or not all(isinstance(data.get(key), list) for key in ("queue_running", "queue_pending")):
+            raise ComfyError(tr("ComfyUI returned an invalid queue state."))
+        return {"running": len(data["queue_running"]), "pending": len(data["queue_pending"])}
 
     def interrupt(self) -> None:
         self._request("POST", "/interrupt", json_body={}, timeout=10.0)

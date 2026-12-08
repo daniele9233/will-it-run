@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from agentfit.i18n import tr
-from agentfit.imagegen import eros_max, ltx25, ltx25_layout, minimax_h3, pi_h3
+from agentfit.imagegen import anyflow, eros_max, ltx25, ltx25_layout, minimax_h3, pi_h3
 
 DEFAULT = minimax_h3.KEY
 
@@ -35,6 +35,8 @@ class VideoProfile:
         return count + (self.frame_offset - count) % self.frame_stride
 
     def requirements(self) -> list[tuple[str, str, str]]:
+        if self.key == anyflow.KEY:
+            return []
         module = {"minimax-h3": minimax_h3, "pi-h3": pi_h3, "eros-max": eros_max, "ltx25": ltx25,
                   "ltx25-layout": ltx25_layout}[self.family]
         return [(a["role"], a["filename"], a["folder"]) for a in module.assets()]
@@ -55,6 +57,10 @@ PROFILES = (
     VideoProfile(ltx25.KEY, "LTX-2.5 · two-stage · INT8", "ltx25", fps=ltx25.FPS, steps=8,
                  size_multiple=64, width=1280, height=704, frame_stride=8, frame_offset=1,
                  max_images=ltx25.MAX_IMAGES, supports_text_to_video=True),
+    VideoProfile(anyflow.KEY, "AnyFlow 2.0 · Wan2.1 14B · BF16", "anyflow2", fps=anyflow.FPS,
+                 steps=anyflow.STEPS, size_multiple=16, width=anyflow.WIDTH, height=anyflow.HEIGHT,
+                 frame_stride=4, frame_offset=1, max_images=0, input_mode="text-to-video",
+                 supports_text_to_video=True, recommended_vram_gb=16),
     # Video-to-video: a grey layout animation plus a Look Still; the base files are the LTX-2.5 ones above.
     VideoProfile(ltx25_layout.KEY, "LTX 2.5 — Layout to Render · INT8", "ltx25-layout", fps=ltx25_layout.FPS, steps=8,
                  size_multiple=64, width=1024, height=576, frame_stride=8, frame_offset=1,

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 from agentfit import paths
 from agentfit.i18n import tr
 from agentfit.imagegen import (
+    anyflow,
     eros_max,
     layout_automation,
     ltx25,
@@ -30,7 +31,7 @@ from agentfit.imagegen import video_catalog as catalog
 from agentfit.imagegen.comfy import ComfyUnavailable, status_message
 from agentfit.imagegen.keyframes import default_times, frame_indices
 from agentfit.imagegen.video_progress import ProgressStream, VideoProgress
-from agentfit.imagegen.video_setup import KeyframeModelSetup, asset_path
+from agentfit.imagegen.video_setup import KeyframeModelSetup, SetupCancelled, VideoModelSetup, asset_path
 
 # How long a running ComfyUI may leave status requests unanswered before the job fails.
 ENGINE_SILENCE_LIMIT = 900.0
@@ -111,6 +112,10 @@ class VideoRequest(BaseModel):
     @model_validator(mode="after")
     def valid(self) -> VideoRequest:
         selected = catalog.profile(self.model_key)
+        if "input_mode" not in self.model_fields_set:
+            self.input_mode = selected.input_mode
+        if not selected.max_images and self.input_mode != "text-to-video":
+            raise ValueError(tr("This video model takes text prompts only."))
         # Saved recipes carry every field at its default, so only a value that would change something counts.
         layout_used = bool(self.layout_video or self.blend_path or self.auto_references or self.keyframe_frames or self.keyframe_strengths
                            or self.adapter_strength != 1.0 or self.video_strength != 1.0)
@@ -165,6 +170,12 @@ class VideoRequest(BaseModel):
                 stride=selected.frame_stride, offset=selected.frame_offset))
         if self.width % selected.size_multiple or self.height % selected.size_multiple:
             raise ValueError(tr("This video model needs dimensions divisible by {multiple}.").format(multiple=selected.size_multiple))
+        if selected.key == anyflow.KEY and (
+            self.frames != anyflow.FRAMES
+            or sorted((self.width, self.height)) != [anyflow.HEIGHT, anyflow.WIDTH]
+            or self.duration_seconds not in (None, 5)
+        ):
+            raise ValueError(tr("AnyFlow uses 81 frames at 832 x 480 or 480 x 832."))
         if max(self.width, self.height) > selected.max_side:
             raise ValueError(tr("This video model generates at most {side} pixels on a side.").format(side=selected.max_side))
         if self.input_mode == "layout":
@@ -200,7 +211,9 @@ def workflow(r: VideoRequest, files: dict[str, str], job_id: str) -> dict[str, A
         return pi_h3.workflow(r, files, job_id)
     if family == "eros-max":
         return eros_max.workflow(r, files, job_id)
-    return ltx25.workflow(r, files, job_id)
+    if family == "ltx25":
+        return ltx25.workflow(r, files, job_id)
+    raise ValueError(tr("AnyFlow runs in its own local runtime."))
 
 
 def check_request(selected: catalog.VideoProfile) -> VideoRequest:
@@ -226,7 +239,8 @@ class VideoStudio:
                                          [a for a in catalog.assets() if (a["role"], a["filename"], a["folder"]) in p.requirements()],
                                          recommended_vram_gb=p.recommended_vram_gb,
                                          custom_node=custom_nodes.get(p.family))
-            for p in catalog.PROFILES}
+            for p in catalog.PROFILES if p.key != anyflow.KEY}
+        self.anyflow = anyflow.AnyFlowSetup(self.models_dir / "video" / "anyflow2")
         self.lock = threading.RLock()
         self.jobs: dict[str, dict[str, Any]] = {}
         # Layout videos handed to the engine this session, with what ffprobe measured in them.
@@ -268,7 +282,9 @@ class VideoStudio:
             raise ValueError(tr("{width}x{height} would stretch the {lw}x{lh} layout: keep its shape.").format(
                 width=request.width, height=request.height, lw=layout["width"], lh=layout["height"]))
 
-    def setup(self, key: str) -> KeyframeModelSetup:
+    def setup(self, key: str) -> VideoModelSetup:
+        if key == anyflow.KEY:
+            return self.anyflow
         return self.setups[catalog.profile(key).family]
 
     def status(self) -> dict[str, Any]:
@@ -279,7 +295,7 @@ class VideoStudio:
         objects = client.object_info() if available else {}
         models = []
         for selected in catalog.PROFILES:
-            setup = self.setups[selected.family]
+            setup = self.setup(selected.key)
             state = setup.status()
             assets = {a["filename"]: a for a in setup.assets}
             files = {}
@@ -296,12 +312,15 @@ class VideoStudio:
                              "source_present": present, "size_valid": valid_size,
                              "gated": bool(assets[name].get("gated")),
                              "page": f"https://huggingface.co/{assets[name]['repo']}" if assets[name].get("gated") else None})
-            graph = workflow(check_request(selected), {role: name for role, name, _ in selected.requirements()}, "check")
-            classes = {n["class_type"] for n in graph.values()}
-            missing = sorted(classes - objects.keys()) if available else []
+            isolated = selected.key == anyflow.KEY
+            missing = []
+            if not isolated:
+                graph = workflow(check_request(selected), {role: name for role, name, _ in selected.requirements()}, "check")
+                classes = {n["class_type"] for n in graph.values()}
+                missing = sorted(classes - objects.keys()) if available else []
             runtime_ready = state["weights_ready"] and state["source_ready"] and state["environment"]["ready"]
             models.append({"key": selected.key, "name": selected.name,
-                           "ready": available and len(files) == len(selected.requirements()) and not missing
+                           "ready": (isolated or available) and len(files) == len(selected.requirements()) and not missing
                            and runtime_ready,
                            "components": rows, "files": files, "missing_nodes": missing, "setup": state,
                            "input_mode": selected.input_mode, "supports_text_to_video": selected.supports_text_to_video,
@@ -322,6 +341,8 @@ class VideoStudio:
         status = self.status()
         selected = next(m for m in status["models"] if m["key"] == request.model_key)
         if not selected["ready"]:
+            if request.model_key == anyflow.KEY:
+                raise ValueError(tr("Complete AnyFlow setup before generating."))
             raise ValueError(tr("The video engine is not ready. Check the components and start the engine."))
         if request.duration_seconds is not None and not status["finishing"]["ready"]:
             raise ValueError(tr("Full HD video needs local FFmpeg and FFprobe."))
@@ -422,38 +443,16 @@ class VideoStudio:
                 request = request.model_copy(update={"images": names, "image": names[0],
                                                      "keyframe_frames": indices[1:], "auto_references": 0,
                                                      "keyframe_strengths": [0.85] * (len(names) - 1)})
-            if cancelled():
-                raise video_finish.VideoCancelled
-            graph = workflow(request, files, job["id"])
-            save_id = next((key for key, node in graph.items() if node["class_type"] == "SaveVideo"), "16")
-            progress = VideoProgress(graph)
-            stream = ProgressStream(client)
-            prompt_id = client.queue(graph)
-            progress.prompt_id = prompt_id
-            with self.lock:
-                job.update(status="running", stage="generation", percent=None, step=None, total=None)
-
-            def poll_progress() -> None:
-                for event in stream.poll() if stream is not None else ():
-                    update = progress.event(event)
-                    if update:
-                        with self.lock:
-                            job.update(update)
-
-            entry = self._wait_prompt(client, prompt_id, started, cancelled, poll_progress)
-            outputs = entry.get("outputs", {}).get(save_id, {})
-            videos = outputs.get("images", []) + outputs.get("videos", [])
-            video = next((v for v in videos if str(v.get("filename", "")).lower().endswith(".mp4")), None)
-            if not video:
-                raise ValueError(tr("The engine finished without producing an MP4 video."))
-            stream.close()
-            with self.lock:
-                job.update(stage="saving", percent=89, step=None, total=None)
-            data = client.view(video["filename"], video.get("subfolder", ""), video.get("type", "output"))
             folder = paths.ensure(self.directory)
             with tempfile.TemporaryDirectory(prefix=f"{job['id']}-", dir=folder) as scratch:
                 source = Path(scratch) / "native.mp4"
-                source.write_bytes(data)
+                if request.model_key == anyflow.KEY:
+                    with self.lock:
+                        job.update(status="running", stage="generation", percent=None)
+                    self.anyflow.render(request, source, cancelled)
+                else:
+                    stream = ProgressStream(client)
+                    source.write_bytes(self._comfy_video(job, request, files, stream, started, cancelled))
                 output = source
                 final = None
                 if request.duration_seconds is not None:
@@ -492,7 +491,7 @@ class VideoStudio:
                         target.unlink(missing_ok=True)
                         raise
                     job.update(status="done", stage="done", percent=100, step=None, total=None, elapsed=metadata["elapsed"])
-        except video_finish.VideoCancelled:
+        except (video_finish.VideoCancelled, SetupCancelled):
             with self.lock:
                 job["status"] = "cancelled"
         except Exception as exc:
@@ -504,6 +503,35 @@ class VideoStudio:
             with self.lock:
                 job["elapsed"] = round(time.monotonic() - started, 1)
             self.images.bus.publish("video.update", {"id": job["id"]})
+
+    def _comfy_video(self, job: dict[str, Any], request: VideoRequest, files: dict[str, str],
+                     stream: ProgressStream, started: float, cancelled: Callable[[], bool]) -> bytes:
+        client = self.images.client
+        graph = workflow(request, files, job["id"])
+        save_id = next((key for key, node in graph.items() if node["class_type"] == "SaveVideo"), "16")
+        progress = VideoProgress(graph)
+        prompt_id = client.queue(graph)
+        progress.prompt_id = prompt_id
+        with self.lock:
+            job.update(status="running", stage="generation", percent=None, step=None, total=None)
+
+        def poll_progress() -> None:
+            for event in stream.poll():
+                update = progress.event(event)
+                if update:
+                    with self.lock:
+                        job.update(update)
+
+        entry = self._wait_prompt(client, prompt_id, started, cancelled, poll_progress)
+        outputs = entry.get("outputs", {}).get(save_id, {})
+        videos = outputs.get("images", []) + outputs.get("videos", [])
+        video = next((v for v in videos if str(v.get("filename", "")).lower().endswith(".mp4")), None)
+        if not video:
+            raise ValueError(tr("The engine finished without producing an MP4 video."))
+        stream.close()
+        with self.lock:
+            job.update(stage="saving", percent=89, step=None, total=None)
+        return client.view(video["filename"], video.get("subfolder", ""), video.get("type", "output"))
 
     def cancel(self, job_id: str) -> dict[str, Any]:
         with self.lock:

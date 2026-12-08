@@ -30,6 +30,7 @@ class ModelFile(BaseModel):
     size_bytes: int | None = None
     sha256: str | None = None
     revision: str | None = None
+    shards: list[ModelFile] = Field(default_factory=list)
 
     @property
     def url(self) -> str:

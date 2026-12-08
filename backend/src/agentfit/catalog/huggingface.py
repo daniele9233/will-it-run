@@ -26,28 +26,20 @@ def _is_mmproj(filename: str) -> bool:
     return "mmproj" in filename.lower()
 
 
-def _is_split_part(filename: str) -> bool:
-    # "model-00002-of-00003.gguf": llama.cpp shards. Only the first shard represents the set.
-    match = re.search(r"-(\d{5})-of-(\d{5})\.gguf$", filename, re.IGNORECASE)
-    return bool(match and match.group(1) != "00001")
+_SHARD = re.compile(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$", re.IGNORECASE)
 
 
 def files_from_siblings(repo: str, siblings: list[dict[str, Any]], revision: str | None) -> tuple[list[ModelFile], list[ModelFile]]:
     """Split a repo's siblings into model files and vision projector files."""
     models: list[ModelFile] = []
     mmproj: list[ModelFile] = []
-    shard_sizes: dict[str, int] = {}
+    shards: dict[tuple[str, int], dict[int, ModelFile]] = {}
     for sib in siblings:
         name = sib.get("rfilename") or ""
         if not name.lower().endswith(".gguf"):
             continue
         size = sib.get("size")
         lfs = sib.get("lfs") or {}
-        shard = re.search(r"^(.*)-(\d{5})-of-(\d{5})\.gguf$", name, re.IGNORECASE)
-        if shard and size:
-            shard_sizes[shard.group(1)] = shard_sizes.get(shard.group(1), 0) + int(size)
-        if _is_split_part(name):
-            continue
         entry = ModelFile(
             repo=repo,
             filename=name,
@@ -56,18 +48,23 @@ def files_from_siblings(repo: str, siblings: list[dict[str, Any]], revision: str
             sha256=lfs.get("sha256"),
             revision=revision,
         )
-        (mmproj if _is_mmproj(name) else models).append(entry)
-    # A sharded model's size is the sum of its shards.
-    for entry in models:
-        shard = re.search(r"^(.*)-00001-of-\d{5}\.gguf$", entry.filename, re.IGNORECASE)
-        if shard and shard.group(1) in shard_sizes:
-            entry.size_bytes = shard_sizes[shard.group(1)]
-            entry.sha256 = None
+        if shard := _SHARD.fullmatch(name):
+            shards.setdefault((shard[1], int(shard[3])), {})[int(shard[2])] = entry
+        else:
+            (mmproj if _is_mmproj(name) else models).append(entry)
+    for (name, count), parts in shards.items():
+        if sorted(parts) != list(range(1, count + 1)):
+            continue
+        ordered = [parts[i] for i in sorted(parts)]
+        size = sum(part.size_bytes or 0 for part in ordered) if all(part.size_bytes for part in ordered) else None
+        (mmproj if _is_mmproj(name) else models).append(ordered[0].model_copy(update={
+            "size_bytes": size, "sha256": None, "shards": ordered,
+        }))
     models.sort(key=lambda f: f.size_bytes or 0)
     return models, mmproj
 
 
-_AUXILIARY_NAME = re.compile(r"(mmproj|projector|vision-tower|clip-|draft|mtp-head|encoder-only|vocab-only)", re.IGNORECASE)
+_AUXILIARY_NAME = re.compile(r"(mmproj|projector|vision-tower|clip-|draft|(?:^|/)mtp[-/]|encoder-only|vocab-only)", re.IGNORECASE)
 # A file smaller than this share of the expected size for its quantization cannot hold the
 # whole model: it is a draft head, projector or other auxiliary tensor file.
 _MIN_PLAUSIBLE_SHARE = 0.45

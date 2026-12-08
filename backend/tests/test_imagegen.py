@@ -630,8 +630,8 @@ def test_restarting_an_idle_external_local_engine_stops_verified_pids_and_starts
     engine = eng_mod.ComfyEngine(Settings(), EventBus())
     monkeypatch.setattr(engine, "running", lambda: {"system": {}} if running_state["alive"] else None)
     monkeypatch.setattr(engine, "client", lambda: SimpleNamespace(queue_state=lambda: {"running": 0, "pending": 0}))
-    monkeypatch.setattr(eng_mod, "_local_comfy_pids", lambda port: [33516, 30184])
-    monkeypatch.setattr(eng_mod.psutil, "Process", FakeProc)
+    monkeypatch.setattr(engine, "install", lambda: SimpleNamespace(root=Path("ComfyUI"), python=Path("python.exe")))
+    monkeypatch.setattr(eng_mod, "_local_comfy_processes", lambda port, path: [FakeProc(33516), FakeProc(30184)])
     monkeypatch.setattr(eng_mod.psutil, "wait_procs", lambda procs, timeout=None: (procs, []))
     monkeypatch.setattr(engine, "start", lambda *, timeout=180.0: (started.append(timeout), {"running": True})[1])
 
@@ -650,11 +650,27 @@ def test_restarting_a_busy_external_engine_refuses_without_killing(monkeypatch) 
     engine = eng_mod.ComfyEngine(Settings(), EventBus())
     monkeypatch.setattr(engine, "running", lambda: {"system": {}})
     monkeypatch.setattr(engine, "client", lambda: SimpleNamespace(queue_state=lambda: {"running": 1, "pending": 0}))
-    monkeypatch.setattr(eng_mod, "_local_comfy_pids", lambda port: (killed.append(port), [999])[1])
+    monkeypatch.setattr(eng_mod, "_local_comfy_processes", lambda port, path: (killed.append(port), [999])[1])
 
     with pytest.raises(eng_mod.EngineError, match="running a job started elsewhere"):
         engine.restart()
     assert killed == []
+
+
+def test_restarting_an_external_engine_refuses_when_its_queue_cannot_be_read(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from agentfit.imagegen import engine as eng_mod
+    from agentfit.imagegen.comfy import ComfyError
+
+    def queue_state():
+        raise ComfyError("queue unavailable")
+
+    engine = eng_mod.ComfyEngine(Settings(), EventBus())
+    monkeypatch.setattr(engine, "running", lambda: {"system": {}})
+    monkeypatch.setattr(engine, "client", lambda: SimpleNamespace(queue_state=queue_state))
+    with pytest.raises(eng_mod.EngineError, match="queue state could not be verified"):
+        engine.restart()
 
 
 def test_restarting_a_remote_engine_refuses_without_touching_local_processes(monkeypatch) -> None:
@@ -677,13 +693,14 @@ def test_restarting_an_unidentifiable_external_engine_says_to_close_it(monkeypat
     engine = eng_mod.ComfyEngine(Settings(), EventBus())
     monkeypatch.setattr(engine, "running", lambda: {"system": {}})
     monkeypatch.setattr(engine, "client", lambda: SimpleNamespace(queue_state=lambda: {"running": 0, "pending": 0}))
-    monkeypatch.setattr(eng_mod, "_local_comfy_pids", lambda port: [])
+    monkeypatch.setattr(engine, "install", lambda: SimpleNamespace(root=Path("ComfyUI"), python=Path("python.exe")))
+    monkeypatch.setattr(eng_mod, "_local_comfy_processes", lambda port, path: [])
 
     with pytest.raises(eng_mod.EngineError, match="could not be stopped from here"):
         engine.restart()
 
 
-def test_local_comfy_pids_matches_main_py_and_venv_parent_only(monkeypatch) -> None:
+def test_local_comfy_processes_match_the_configured_entrypoint_and_venv_parent(monkeypatch, tmp_path) -> None:
     from types import SimpleNamespace
 
     from agentfit.imagegen import engine as eng_mod
@@ -696,7 +713,7 @@ def test_local_comfy_pids_matches_main_py_and_venv_parent_only(monkeypatch) -> N
     cmds = {
         33516: ["python.exe", "main.py", "--port", "8188"],
         30184: [r"D:\Comfy\.venv\Scripts\python.exe", "main.py", "--port", "8188"],
-        9999: ["node.exe", "server.js"],
+        9999: ["python.exe", "main.py"],
     }
     parents = {33516: 30184}
 
@@ -707,13 +724,17 @@ def test_local_comfy_pids_matches_main_py_and_venv_parent_only(monkeypatch) -> N
         def cmdline(self) -> list[str]:
             return cmds[self.pid]
 
+        def cwd(self) -> str:
+            return str(tmp_path / ("OtherApp" if self.pid == 9999 else "ComfyUI"))
+
         def parent(self):
             return FakeProc(parents[self.pid]) if self.pid in parents else None
 
     monkeypatch.setattr(eng_mod.psutil, "net_connections", lambda kind="tcp": conns)
     monkeypatch.setattr(eng_mod.psutil, "Process", FakeProc)
 
-    assert eng_mod._local_comfy_pids(8188) == [33516, 30184]
+    entrypoint = (tmp_path / "ComfyUI" / "main.py").resolve()
+    assert [proc.pid for proc in eng_mod._local_comfy_processes(8188, entrypoint)] == [33516, 30184]
 
 
 # -- generating -------------------------------------------------------------

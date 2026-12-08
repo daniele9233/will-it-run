@@ -2677,3 +2677,9 @@ Install and use ||| Installa e usa
 Use in chat ||| Usa in chat
 ECC skills ({n}) ||| Skill ECC ({n})
 ECC skills ||| Skill ECC
+LM Studio did not confirm the requested 1,048,576-token context. ||| LM Studio non ha confermato il contesto richiesto di 1.048.576 token.
+Q4_K_M or UD-IQ4_XS are starting points for 16 GB GPUs. Speed at 1M tokens needs a long-prompt benchmark. ||| Q4_K_M o UD-IQ4_XS sono punti di partenza per GPU da 16 GB. La velocità a 1M token richiede un benchmark con prompt lunghi.
+Request the full 1,048,576-token context ||| Richiedi il contesto completo di 1.048.576 token
+AnyFlow uses its own local runtime and BF16 weights with CPU offload. Performance on 16 GB is experimental. ||| AnyFlow usa un runtime locale separato e pesi BF16 con offload sulla CPU. Le prestazioni su 16 GB sono sperimentali.
+Describe the subject, light, action and camera movement. Wan2.1 produces silent video. ||| Descrivi soggetto, luce, azione e movimento di camera. Wan2.1 produce video senza audio.
+AnyFlow denoises in four steps at 16 FPS. The Full HD export interpolates to 30 FPS. ||| AnyFlow denoisa in quattro passi a 16 FPS. L'esportazione Full HD interpola a 30 FPS.

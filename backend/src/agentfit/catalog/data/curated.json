@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Qwen/Qwen4-35B-A3B",
+    "gguf_repos": ["ggml-org/Qwen4-35B-A3B-GGUF"],
+    "architecture": "qwen4exp",
+    "parameters": 35000000000,
+    "active_parameters": 3000000000,
+    "is_moe": true,
+    "num_experts": 256,
+    "active_experts": 8,
+    "context_length": 1048576,
+    "license": "apache-2.0",
+    "capabilities": ["vision", "tool_use", "reasoning"],
+    "pipeline_tag": "image-text-to-text",
+    "release_date": "2026-12-04"
+  },
+  {
+    "name": "Qwen/Qwen4-35B-A3B",
+    "gguf_repos": ["unsloth/Qwen4-35B-A3B-GGUF"],
+    "architecture": "qwen4exp",
+    "parameters": 35000000000,
+    "active_parameters": 3000000000,
+    "is_moe": true,
+    "num_experts": 256,
+    "active_experts": 8,
+    "context_length": 1048576,
+    "license": "apache-2.0",
+    "capabilities": ["vision", "tool_use", "reasoning"],
+    "pipeline_tag": "image-text-to-text",
+    "release_date": "2026-12-04"
+  }
+]

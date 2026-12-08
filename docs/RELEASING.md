@@ -8,6 +8,16 @@ with the installer and its SHA-256 checksum. Anyone can download the latest one 
 
 ### Installer builds on GitHub
 
+When a version change reaches `master` with its release notes and no existing tag,
+the release workflow builds and verifies the installer first, then creates the tag
+on that exact commit and publishes the installer and checksum together.
+
+The 0.4.13 release introduces a separately versioned FPV example archive. Its media
+stays outside Git. Attach `FPV-Skyscrapers.zip` to the 0.4.13 release before
+publishing. The Windows workflow downloads that pinned asset, checks its SHA-256,
+and embeds it in installers starting with 0.4.13. Source builds can unpack the
+same archive into `desktop/public/layouts/fpv-skyscrapers/`.
+
 Publishing a release also starts `.github/workflows/release.yml` on a clean
 Windows runner. It checks that the tag matches the application version, runs
 `python -X utf8 scripts/check.py --all`, builds the core and installer, then

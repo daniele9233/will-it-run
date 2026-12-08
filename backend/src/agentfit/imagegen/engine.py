@@ -143,22 +143,27 @@ def _is_loopback_url(url: str) -> bool:
     return host in ("127.0.0.1", "localhost", "::1")
 
 
-def _is_comfy_cmdline(cmdline: list[str] | None) -> bool:
-    """True when a command line runs ComfyUI's main.py."""
-    return bool(cmdline) and any(Path(arg).name.lower() == "main.py" for arg in cmdline)
+def _runs_comfy(proc: psutil.Process, entrypoint: Path) -> bool:
+    """Match the script path, including the usual relative main.py invocation."""
+    for arg in proc.cmdline()[1:]:
+        script = Path(arg)
+        if script.name.lower() == "main.py":
+            path = script if script.is_absolute() else Path(proc.cwd()) / script
+            return path.resolve() == entrypoint
+    return False
 
 
-def _local_comfy_pids(port: int) -> list[int]:
-    """PIDs of local ComfyUI processes listening on ``port`` (and their venv launcher parent, if any)."""
+def _local_comfy_processes(port: int, entrypoint: Path) -> list[psutil.Process]:
+    """Processes listening on this port and running the verified ComfyUI entrypoint."""
     candidates: set[int] = set()
     try:
         for conn in psutil.net_connections(kind="tcp"):
             if conn.status == psutil.CONN_LISTEN and conn.laddr and conn.laddr.port == port and conn.pid:
                 candidates.add(conn.pid)
     except (psutil.Error, OSError):
-        for proc in psutil.process_iter(["pid", "cmdline"]):
+        for proc in psutil.process_iter():
             try:
-                if not _is_comfy_cmdline(proc.info.get("cmdline")):
+                if not _runs_comfy(proc, entrypoint):
                     continue
                 for conn in proc.net_connections(kind="tcp"):
                     if conn.status == psutil.CONN_LISTEN and conn.laddr and conn.laddr.port == port:
@@ -167,24 +172,24 @@ def _local_comfy_pids(port: int) -> list[int]:
             except (psutil.Error, OSError):
                 continue
 
-    verified: list[int] = []
+    verified: list[psutil.Process] = []
     seen: set[int] = set()
     for pid in sorted(candidates):
         try:
             proc = psutil.Process(pid)
-            if not _is_comfy_cmdline(proc.cmdline()):
+            if not _runs_comfy(proc, entrypoint):
                 continue
         except (psutil.Error, OSError):
             continue
         if pid not in seen:
             seen.add(pid)
-            verified.append(pid)
+            verified.append(proc)
         # On Windows a venv python.exe spawns the base interpreter as a child running the same main.py.
         try:
             parent = proc.parent()
-            if parent is not None and parent.pid not in seen and _is_comfy_cmdline(parent.cmdline()):
+            if parent is not None and parent.pid not in seen and _runs_comfy(parent, entrypoint):
                 seen.add(parent.pid)
-                verified.append(parent.pid)
+                verified.append(parent)
         except (psutil.Error, OSError):
             pass
     return verified
@@ -373,6 +378,15 @@ class ComfyEngine:
         self.bus.publish("image.engine", {"state": "stopped"})
         return {**self.status(), "stopped": True}
 
+    def _verify_idle(self) -> None:
+        try:
+            queue = self.client().queue_state()
+        except ComfyError as exc:
+            raise EngineError(tr("ComfyUI queue state could not be verified. Try restarting again when it responds.")) from exc
+        if queue.get("running") or queue.get("pending"):
+            raise EngineError(
+                tr("ComfyUI is running a job started elsewhere. Wait for it to finish before restarting.")
+            )
     def _stop_external(self, *, timeout: float = 15.0) -> bool:
         """Stop an idle local ComfyUI process started outside Will It Run so we can relaunch it cleanly."""
         if not _is_loopback_url(self.url):
@@ -381,21 +395,17 @@ class ComfyEngine:
                     url=self.url
                 )
             )
-        try:
-            queue = self.client().queue_state()
-        except ComfyError:
-            queue = {"running": 0, "pending": 0}
-        if queue.get("running") or queue.get("pending"):
-            raise EngineError(
-                tr("ComfyUI is running a job started elsewhere. Wait for it to finish before restarting.")
-            )
-        pids = _local_comfy_pids(self.port)
-        if not pids:
+        self._verify_idle()
+        install = self.install()
+        if install is None or install.python is None:
             return False
+        candidates = _local_comfy_processes(self.port, (install.root / "main.py").resolve())
+        if not candidates:
+            return False
+        self._verify_idle()
         procs: list[psutil.Process] = []
-        for pid in pids:
+        for proc in candidates:
             try:
-                proc = psutil.Process(pid)
                 proc.terminate()
                 procs.append(proc)
             except (psutil.Error, OSError):
@@ -419,6 +429,7 @@ class ComfyEngine:
     def restart(self, *, timeout: float = 180.0) -> dict[str, Any]:
         """Restart the shared ComfyUI so new nodes and video model folders take effect."""
         if self._process is not None and self._process.poll() is None:
+            self._verify_idle()
             self.stop()
         elif self.running() is not None and not self._stop_external():
             raise EngineError(

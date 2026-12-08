@@ -4,7 +4,7 @@
 
 Read this first, then the card of the package you will touch. For symbols, lines and callers use `codegraph explore "<question>"`; for what happened before, `willitrun memory search`. Rules and commands are in `AGENTS.md`.
 
-220 Python files (54,382 lines) · 1105 public symbols · 200 HTTP routes · 23 tables · 68 test files (1424 tests) · 96 UI files (24,065 lines).
+220 Python files (54,391 lines) · 1105 public symbols · 200 HTTP routes · 23 tables · 68 test files (1424 tests) · 96 UI files (24,065 lines).
 
 ## Backend packages (`backend/src/agentfit/<name>/`)
 
@@ -22,7 +22,7 @@ Read this first, then the card of the package you will touch. For symbols, lines
 | `hardware` | Detection and the usable-memory budget | 6 | 1,029 | core | `hardware.md` |
 | `imagegen` | Image generation and editing through ComfyUI. | 35 | 8,106 | core, hardware | `imagegen.md` |
 | `lmstudio` | CLI wrapper, REST client, runtime | 6 | 1,364 | core, fit, hardware | `lmstudio.md` |
-| `locales` | Translation catalogs, keyed by the English text. | 2 | 948 |  | `locales.md` |
+| `locales` | Translation catalogs, keyed by the English text. | 2 | 957 |  | `locales.md` |
 | `teams` | AI team builder: specializations, roles, model assignment and resource planning. | 5 | 2,538 | catalog, cloud, core, fit, hardware, lmstudio, workflows | `teams.md` |
 | `workflows` | Workflow DSL, validator, LangGraph compiler and run manager. | 12 | 5,930 | brain, cloud, core, hardware, lmstudio, teams | `workflows.md` |
 

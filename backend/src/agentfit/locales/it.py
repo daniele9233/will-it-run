@@ -585,4 +585,13 @@ MESSAGES.update({
     "qwen4_fast did not finish starting in time.": "qwen4_fast non ha terminato l'avvio in tempo.",
     "qwen4_fast did not return an answer.": "qwen4_fast non ha restituito una risposta.",
     "Enable Blender to select a Blender workflow.": "Attiva Blender per selezionare un workflow Blender.",
+    "AnyFlow did not produce a video. See {path}.": "AnyFlow non ha prodotto un video. Vedi {path}.",
+    "AnyFlow runs in its own local runtime.": "AnyFlow gira nel proprio runtime locale.",
+    "AnyFlow setup requires local Git and uv.": "La configurazione di AnyFlow richiede Git e uv locali.",
+    "AnyFlow uses 81 frames at 832 x 480 or 480 x 832.": "AnyFlow usa 81 frame a 832 x 480 o 480 x 832.",
+    "ComfyUI queue state could not be verified. Try restarting again when it responds.": "Non è stato possibile verificare lo stato della coda di ComfyUI. Riprova a riavviare quando risponde.",
+    "ComfyUI returned an invalid queue state.": "ComfyUI ha restituito uno stato della coda non valido.",
+    "Complete AnyFlow setup before generating.": "Completa la configurazione di AnyFlow prima di generare.",
+    "Preparing the isolated AnyFlow runtime.": "Preparazione del runtime isolato di AnyFlow.",
+    "This video model takes text prompts only.": "Questo modello video accetta solo prompt testuali.",
 })

@@ -111,6 +111,8 @@ def test_stream_collects_text_reasoning_and_tool_calls() -> None:
     assert result["choices"][0]["finish_reason"] == "tool_calls"
     assert ("content", "Ciao") in seen
     assert ("reasoning", "penso") in seen
+    # Tool-call chunks keep the live token speed moving even without visible text.
+    assert any(kind == "tokens" and int(text) >= 1 for kind, text in seen)
 
     service._proc = None
     service._client = None

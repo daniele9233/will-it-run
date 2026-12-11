@@ -192,6 +192,11 @@ Custom specialization ||| Specializzazione personalizzata
 Dark ||| Scuro
 Decision not recorded ||| Decisione non registrata
 Default context length ||| Lunghezza del contesto predefinita
+LM Studio loaded {n} tokens of context. ||| LM Studio ha caricato una finestra di {n} token.
+Initial context for new chats and reference size for model compatibility estimates. ||| Contesto iniziale delle nuove chat e valore di riferimento per le stime di compatibilità dei modelli.
+Preview and revise with the selected model ||| Genera un'anteprima e rivedi la scena con il modello selezionato
+Choose Qwen4 Compact or Inkling 2 Mini with vision to use images. ||| Scegli Qwen4 Compact o Inkling 2 Mini con visione per usare le immagini.
+Choose Qwen4 Compact or Inkling 2 Mini with vision to attach photos and videos. ||| Scegli Qwen4 Compact o Inkling 2 Mini con visione per allegare foto e video.
 Default folder ||| Cartella predefinita
 Default retries per agent ||| Tentativi predefiniti per agente
 Default step limit ||| Limite di passi predefinito
@@ -2683,3 +2688,40 @@ Request the full 1,048,576-token context ||| Richiedi il contesto completo di 1.
 AnyFlow uses its own local runtime and BF16 weights with CPU offload. Performance on 16 GB is experimental. ||| AnyFlow usa un runtime locale separato e pesi BF16 con offload sulla CPU. Le prestazioni su 16 GB sono sperimentali.
 Describe the subject, light, action and camera movement. Wan2.1 produces silent video. ||| Descrivi soggetto, luce, azione e movimento di camera. Wan2.1 produce video senza audio.
 AnyFlow denoises in four steps at 16 FPS. The Full HD export interpolates to 30 FPS. ||| AnyFlow denoisa in quattro passi a 16 FPS. L'esportazione Full HD interpola a 30 FPS.
+
+Average tokens per second generated for this prompt. ||| Token al secondo medi generati per questo prompt.
+Wall-clock time from the message to the answer. ||| Tempo effettivo dal messaggio alla risposta.
+Estimated from the provider's published price per million tokens. The provider's bill is the source of truth. ||| Stima basata sul prezzo pubblicato dal fornitore per milione di token. Il conto del fornitore resta la fonte di verità.
+Local models run on this PC: nothing is paid. ||| I modelli locali girano su questo PC: non si paga nulla.
+Cost unknown ||| Costo sconosciuto
+Cost {amount} ||| Costo {amount}
+Time {time} ||| Tempo {time}
+Tokens per second ||| Token al secondo
+What the model did ||| Cosa ha fatto il modello
+Write file ||| Scrivi file
+Edit file ||| Modifica file
+Read file ||| Leggi file
+List folder ||| Elenca cartella
+Delete file ||| Elimina file
+Run Python ||| Esegui Python
+Run tests ||| Esegui test
+Run command ||| Esegui comando
+Git ||| Git
+Read the Blender scene ||| Leggi la scena Blender
+Run Blender script ||| Esegui script Blender
+List windows ||| Elenca finestre
+Read active window ||| Leggi finestra attiva
+Read clipboard ||| Leggi appunti
+Take a screenshot ||| Cattura lo schermo
+Open application ||| Apri applicazione
+Type text ||| Scrivi testo
+Search the memory ||| Cerca nella memoria
+Save to the memory ||| Salva nella memoria
+{n} lines ||| {n} righe
+Show the script ||| Mostra lo script
+Hide the script ||| Nascondi lo script
+Show changes ||| Mostra modifiche
+Show changes ({n} lines) ||| Mostra modifiche ({n} righe)
+Hide changes ||| Nascondi modifiche
+
+× {n} ||| × {n}

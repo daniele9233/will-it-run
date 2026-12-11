@@ -6,6 +6,34 @@ LM Studio CLI commit `1017bcb` with the server on port 1234.
 
 Code: `backend/src/agentfit/lmstudio`.
 
+## Chat engines and context in 0.4.20
+
+Chat also offers installed native engines through the same workflow gateway.
+Inkling 2 Mini IQ3_S uses a private, authenticated llama.cpp server and supports
+images when its BF16 vision projector is present. It receives the same project
+memory and Blender MCP tools as the other local chat models.
+
+Inkling detects its complete model under `D:\Models\ISTA-DASLab\Inkling-2-Mini-GSQ-RCO-GGUF`
+or the existing `D:\workspace\models\ISTA-DASLab\Inkling-2-Mini-GSQ-RCO-GGUF`.
+The server is detected in the app data folder's `inkling` directory, the existing
+`D:\workspace\Torii-Blender-AB\runtime-b12977`, or on PATH. The environment
+variables `WILLITRUN_INKLING_MODEL_DIR` and `WILLITRUN_INKLING_SERVER` override
+these locations. The installer contains the integration. The model weights,
+vision projector and compatible llama.cpp binaries are installed separately.
+
+Model Settings starts at 131,072 tokens. Old settings carrying the earlier 8,192
+default migrate to 128K once, and later explicit choices are preserved. Chat
+offers a context choice for each selected model, up to the maximum reported by
+its engine or provider. The model detail panel also lets the user choose the
+context before loading it in LM Studio. The active context and usage appear in
+Chat. A native maximum describes the model's supported window, while the actual
+load and throughput depend on available GPU and system memory.
+
+Qwen4 Fast advertises 128K with its patched local engine. Strata's offered ceiling
+depends on the detected VRAM. The gateway unloads competing native and LM Studio
+models before loading a native engine. Changing models keeps the selected
+project's Brain available to the next model.
+
 ## Detection
 
 | What | How |

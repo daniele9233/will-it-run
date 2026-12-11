@@ -11,6 +11,7 @@ for all sources. Human approval uses LangGraph ``interrupt`` and resumes through
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -42,6 +43,10 @@ EmitFn = Callable[[str, dict[str, Any]], None]
 CHARS_PER_TOKEN = 3.5
 MIN_OUTPUT_TOKENS = 1024
 MAX_OUTPUT_TOKENS = 16384
+# Strata reasons before it answers. With 128K available, give it room to finish the
+# thought and the answer instead of stopping at 16K with nothing written (seen on a
+# "1000 lines of Python" request: 16,384 reasoning tokens and no answer).
+STRATA_OUTPUT_TOKENS = 32768
 # Below this many prompt tokens a measured ratio says more about the chat template than about the text.
 CALIBRATION_MIN_TOKENS = 1024
 # A completion that stopped on the length limit having used less than this share of its output
@@ -542,8 +547,14 @@ class LiveText:
         now = self._clock()
         if self._first is None:
             self._first = now
-        self._tokens += 1  # one chunk of a stream is about one token
-        self._pending[kind if kind in self._pending else "content"] += text
+        if kind == "tokens":
+            # A runtime that streams tool-call JSON can only estimate its tokens:
+            # count them without adding text to the visible answer.
+            with contextlib.suppress(ValueError):
+                self._tokens += max(0, int(text))
+        else:
+            self._tokens += 1  # one chunk of a stream is about one token
+            self._pending[kind if kind in self._pending else "content"] += text
         if now - self._sent >= LIVE_INTERVAL:
             self.flush(now)
 
@@ -582,7 +593,14 @@ def _usage(progress: AgentProgress, response: dict[str, Any], seconds: float, pr
     progress.output_tokens += completion_tokens
     details = usage.get("completion_tokens_details") or {}
     progress.reasoning_tokens += int(details.get("reasoning_tokens") or 0)
-    progress.generation_seconds += seconds
+    # A native engine reports its decode speed separately: the wall time of the call also
+    # holds the model's load on the first turn, which would show a misleading 0.4 tok/s.
+    timings = response.get("timings") or {}
+    decode = timings.get("decode_tokens_per_second")
+    if isinstance(decode, (int, float)) and decode > 0 and completion_tokens:
+        progress.generation_seconds += completion_tokens / float(decode)
+    else:
+        progress.generation_seconds += seconds
     progress.truncated = (response.get("choices") or [{}])[0].get("finish_reason") == "length"
     if prompt_chars and prompt_tokens >= CALIBRATION_MIN_TOKENS:
         # HTML, CSS, code and JSON pack more tokens per character than prose. Seen on a 27B
@@ -756,7 +774,8 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
         tool_chars = len(json.dumps(kwargs["tools"])) if kwargs.get("tools") else 0
         if lease.model_key == STRATA_KEY:
             # Strata counts the actual prompt tokens, including its chat template.
-            kwargs.setdefault("max_tokens", 6144 if ctx.blender_review else MAX_OUTPUT_TOKENS)
+            kwargs.setdefault("max_tokens", 6144 if ctx.blender_review else
+                              min(STRATA_OUTPUT_TOKENS, max(MAX_OUTPUT_TOKENS, lease.context_length - 4096)))
             kwargs["context_length"] = lease.context_length
             kwargs["auto_context"] = bool(slot and slot.auto_tune)
             kwargs["check_cancelled"] = ctx.check_cancelled
@@ -787,6 +806,7 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
         else:
             estimate = None
         live: LiveText | None = None
+        first_token_at: float | None = None
         if getattr(ctx.runtime, "supports_streaming", False) and ctx.emit_live is not None:
             live = LiveText(ctx, agent)
             feed = live.feed
@@ -794,6 +814,9 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
             def on_delta(kind: str, text: str) -> None:
                 # Stop is checked as the text arrives: raising here ends the stream, and with it
                 # the generation. Otherwise a stopped run would first finish the answer it was on.
+                nonlocal first_token_at
+                if first_token_at is None:
+                    first_token_at = time.perf_counter()
                 ctx.check_cancelled()
                 feed(kind, text)
 
@@ -812,7 +835,13 @@ def _complete(ctx: RunContext, progress: AgentProgress, agent: AgentDef, **kwarg
             ctx.emit("node.context", {
                 **estimate, "input_tokens": input_tokens, "output_tokens": output_tokens, "estimated": False,
             })
-    _usage(progress, response, time.perf_counter() - started, prompt_chars)
+    finished = time.perf_counter()
+    elapsed = finished - started
+    if first_token_at is not None:
+        # The first token marks the end of the load and prompt processing: speed is the
+        # decode that follows, not the 20 s it took to bring the model in.
+        elapsed = max(0.001, finished - first_token_at)
+    _usage(progress, response, elapsed, prompt_chars)
     return response
 
 

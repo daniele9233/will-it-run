@@ -5,6 +5,7 @@ import { Badge, Button, Note, PageHeader, Segmented, Select, SkeletonRows, Tabs,
 import { api } from "../lib/api";
 import { canBrowseFolders, pickFolder } from "../lib/dialog";
 import { errorMessage, useLoad } from "../lib/hooks";
+import { contextWindows } from "../lib/models";
 import { useApp } from "../lib/store";
 import type { DoctorCheck, EmbedStatus, InstalledModel, Settings } from "../lib/types";
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from "../lib/zoom";
@@ -293,9 +294,9 @@ export function SettingsPage() {
                   ]}
                 />
               </Row>
-              <Row title={t("Default context length")} hint={t("Reference size for the memory and compatibility estimates in Models. Set a chat's context in Chat.")}>
+              <Row title={t("Default context length")} hint={t("Initial context for new chats and reference size for model compatibility estimates.")}>
                 <Select value={settings.models.default_context_length} onChange={(e) => save({ models: { default_context_length: Number(e.target.value) } })} className="w-40">
-                  {[4096, 8192, 16384, 32768, 65536].map((c) => (
+                  {contextWindows(null, settings.models.default_context_length).map((c) => (
                     <option key={c} value={c}>
                       {t("{n} tokens", { n: c.toLocaleString() })}
                     </option>

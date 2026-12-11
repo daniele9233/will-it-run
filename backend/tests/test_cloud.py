@@ -13,6 +13,7 @@ from anthropic.types.beta import BetaMessage
 from agentfit.cloud import secrets
 from agentfit.cloud.anthropic_wire import AnthropicClient, BlockMemory, echo_blocks, to_anthropic
 from agentfit.cloud.openai_wire import CloudError, OpenAICompatClient, TurnMemory
+from agentfit.cloud.pricing import spend
 from agentfit.cloud.providers import PROVIDERS, context_of, is_cloud, label_of, make_key, parse_key
 from agentfit.cloud.service import CloudService, HybridRuntime
 from agentfit.workflows.dsl import ModelSlot
@@ -37,6 +38,15 @@ def test_a_cloud_model_is_named_by_provider_and_model():
     assert context_of(PROVIDERS["anthropic"], "claude-opus-5-5", listed=1_000_000) == 1_000_000
     with pytest.raises(ValueError):
         parse_key("cloud:nobody/x")
+
+
+def test_a_local_answer_is_free_and_a_cloud_one_is_estimated():
+    local = spend("qwen3-14b", 50_000, 2_000)
+    assert local.usd == 0.0 and local.estimated is False
+    # DeepSeek V4 Flash: 0.28 / 0.42 USD per million tokens.
+    cloud = spend("cloud:deepseek/deepseek-v4-flash", 1_000_000, 1_000_000)
+    assert cloud.estimated is True and cloud.usd == pytest.approx(0.70)
+    assert spend("cloud:nobody/model", 1, 1).usd is None
 
 
 def test_keys_are_encrypted_on_disk_and_never_shown(tmp_path):

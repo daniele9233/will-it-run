@@ -12,6 +12,15 @@ export function isCloudKey(key: string): boolean {
   return key.startsWith("cloud:");
 }
 
+export const DEFAULT_CONTEXT = 131_072;
+export const CONTEXT_WINDOWS = [4096, 8192, 16384, 32768, 65536, DEFAULT_CONTEXT, 262144, 524288, 1048576];
+
+export function contextWindows(limit?: number | null, preferred = DEFAULT_CONTEXT): number[] {
+  const initial = limit ? Math.min(preferred, limit) : preferred;
+  return [...new Set([initial, ...(limit ? [limit] : []), ...CONTEXT_WINDOWS.filter((size) => !limit || size <= limit)])]
+    .sort((a, b) => a - b);
+}
+
 export function cloudAsInstalled(model: CloudModel): InstalledModel {
   return {
     model_key: model.key, display_name: `${model.label} · ${model.provider_label ?? "cloud"}`, type: "llm", repo: null, filename: null, quant: null, size_bytes: null,

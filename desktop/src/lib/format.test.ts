@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { query } from "./api";
-import { compactNumber, contextLabel, duration, fitTone, gbFromBytes, gbFromMb, params, readinessWord, sizeLabel, speedRange, tps } from "./format";
+import { compactNumber, contextLabel, duration, fitTone, gbFromBytes, gbFromMb, money, params, readinessWord, sizeLabel, speedRange, tps } from "./format";
 import { relativeLuminance } from "./store";
 import type { FitCategory } from "./types";
 
@@ -41,6 +41,13 @@ describe("formatting", () => {
     expect(speedRange(20.2, 20.4)).toBe("~20 tok/s");
     expect(duration(3.06)).toBe("3.1s");
     expect(duration(83)).toBe("1m 23s");
+  });
+
+  it("formats money and never invents it", () => {
+    expect(money(null)).toBe("Unknown");
+    expect(money(0)).toContain("0");
+    expect(money(1.5)).toMatch(/1[.,]50/);
+    expect(money(0.0042)).toMatch(/0[.,]0042/);
   });
 });
 

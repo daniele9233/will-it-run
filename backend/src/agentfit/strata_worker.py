@@ -614,11 +614,14 @@ def _run_generation(
         stop_sent = False
         cancel_deadline: float | None = None
 
-        def publish(events: Any) -> None:
+        def publish(events: Any) -> bool:
+            """Forward content deltas; return whether any text was shown."""
+            shown_text = False
             for event in events:
                 if event.kind == "content" and event.text:
                     content.append(event.text)
                     emit(type="delta", id=req_id, delta=event.text)
+                    shown_text = True
                 elif event.kind == "tool_call" and event.call:
                     call = event.call
                     calls.append(
@@ -631,6 +634,7 @@ def _run_generation(
                             },
                         }
                     )
+            return shown_text
 
         while True:
             if cancel_event.is_set() and not stop_sent:
@@ -691,8 +695,10 @@ def _run_generation(
                         delta = text[len(shown):]
                         if parser is None:
                             emit(type="delta", id=req_id, delta=delta)
-                        else:
-                            publish(parser.feed(delta))
+                        elif not publish(parser.feed(delta)):
+                            # Tool-call JSON is not shown as text, but those tokens are
+                            # still generated: keep the live tok/s moving.
+                            emit(type="delta", id=req_id, delta="")
                     shown = text
                 continue
 

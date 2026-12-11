@@ -740,3 +740,44 @@ def test_the_prompt_is_built_for_the_context_the_model_really_got():
     reduced = build_messages(reviewer, state, definition, 4096)  # type: ignore[arg-type]
     assert len(reduced[1]["content"]) < len(full[1]["content"])
     assert len(reduced[1]["content"]) <= 4096 * 3.5 * 0.55 + 2000
+
+
+class _NativeEngine:
+    def __init__(self, key: str, max_context: int) -> None:
+        from agentfit.lmstudio.models import InstalledModel
+
+        self.model = InstalledModel(model_key=key, display_name=key, max_context_length=max_context)
+        self.loaded = True
+        self.unloads = 0
+
+    def installed(self):
+        return self.model
+
+    def is_loaded(self) -> bool:
+        return self.loaded
+
+    def unload(self) -> None:
+        self.loaded = False
+        self.unloads += 1
+
+
+def test_a_native_engine_takes_the_card_alone():
+    from agentfit.qwen4_fast import KEY as FAST_KEY
+    from agentfit.strata import KEY as STRATA_KEY
+
+    class _Runtime(FakeRuntime):
+        def __init__(self) -> None:
+            super().__init__({})
+            self.strata = _NativeEngine(STRATA_KEY, 524_288)
+            self.qwen4_fast = _NativeEngine(FAST_KEY, 131_072)
+            # An LM Studio model from the previous chat still holds VRAM.
+            self.loaded = {"old-model": "old-model"}
+
+    runtime = _Runtime()
+    manager = ModelManager(runtime, {"chat": ModelSlot(model_key=STRATA_KEY, context_length=131_072)}, lambda *_: None)
+    lease = manager.acquire("chat")
+
+    assert lease.model_key == STRATA_KEY and lease.context_length == 131_072
+    assert runtime.qwen4_fast.unloads == 1 and runtime.strata.loaded is True
+    assert "old-model" in runtime.unload_calls
+    assert runtime.load_calls == []  # the native engine is not an LM Studio load

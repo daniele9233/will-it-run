@@ -34,7 +34,7 @@ from agentfit.strata_worker import DEFAULT_IDLE_SECONDS, image_urls
 
 KEY = "qwen4-35b-a3b-strata"
 CONTEXT = 524_288
-LABEL = "Qwen4 35B-A3B Compact · Strata · 512K"
+LABEL = "Qwen4 35B-A3B Compact · Strata"
 COMPACT = "Qwen4-35B-A3B-Compact.strata"
 PLE = "Qwen4-35B-A3B-PLE-Q4.gguf"
 VISION = "Qwen4-35B-A3B-Vision.strata"
@@ -68,6 +68,25 @@ def _vision_file(engine: Path, root: Path) -> Path | None:
     except OSError:
         pass
     return None
+
+
+def safe_context(usable_vram_gb: float | None) -> int:
+    """The largest Strata window this PC was measured to survive.
+
+    Strata allocates its KV cache itself: the model gateway cannot lower it the way it
+    does for an LM Studio model. On a 16 GB card a 512K window filled the driver's
+    shared memory, raised a Windows watchdog (LiveKernelEvent 141) and rebooted the PC.
+    Stay at 128K up to 18 GB of usable VRAM; larger cards may go higher.
+    """
+    if usable_vram_gb is None or usable_vram_gb <= 0:
+        return 131_072
+    if usable_vram_gb < 12:
+        return 32_768
+    if usable_vram_gb < 18:
+        return 131_072
+    if usable_vram_gb < 28:
+        return 262_144
+    return CONTEXT
 
 
 def is_ple_table(model: InstalledModel) -> bool:

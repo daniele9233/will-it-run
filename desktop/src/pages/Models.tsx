@@ -30,6 +30,7 @@ import { canBrowseFolders, pickFolder } from "../lib/dialog";
 import { UNKNOWN, categoryLabel, compactNumber, contextLabel, fitLabel, fitTone, gb, params, placementLabel, sizeLabel, speedRange, tps } from "../lib/format";
 import { errorMessage, useBus, useDebounced, useLoad } from "../lib/hooks";
 import { filterModels, nominalParamsB, paramBandBounds, parameterSizes, quantizationOptions, type ModelSort, type ParamBand } from "../lib/modelFilters";
+import { contextWindows, DEFAULT_CONTEXT } from "../lib/models";
 import { useApp } from "../lib/store";
 import type { DownloadPlan, FitResult, ModelCard, ModelDetails, ModelFile, ModelFileRow, SearchResponse, StorageLocation } from "../lib/types";
 import { t } from "../lib/i18n";
@@ -306,13 +307,14 @@ function DetailPanel({ repo, initial, onClose }: { repo: string; initial: ModelC
   const [tab, setTab] = useState<DetailTab>("overview");
   const [installing, setInstalling] = useState<ModelFile | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [useFullContext, setUseFullContext] = useState(false);
+  const [loadContext, setLoadContext] = useState<number | null>(null);
+  const preferredContext = useApp((s) => s.settings?.models.default_context_length ?? DEFAULT_CONTEXT);
   const details = useLoad(() => api.get<ModelDetails>(`/api/models/details${query({ repo })}`), [repo]);
 
   useEffect(() => {
     setTab("overview");
     setInstalling(null);
-    setUseFullContext(false);
+    setLoadContext(null);
   }, [repo]);
 
   const card = details.data?.card ?? initial;
@@ -326,8 +328,11 @@ function DetailPanel({ repo, initial, onClose }: { repo: string; initial: ModelC
   }
   const fit = card.fit;
   const qwen4 = entry.name.toLowerCase() === "qwen4-35b-a3b";
-  const fullContext = 1_048_576;
-  const installedKey = details.data?.installed[0]?.model_key ?? card.installed_key;
+  const installedModel = details.data?.installed[0];
+  const installedKey = installedModel?.model_key ?? card.installed_key;
+  const contextLimit = installedModel?.max_context_length ?? entry.context_length;
+  const defaultContext = contextLimit ? Math.min(preferredContext, contextLimit) : preferredContext;
+  const selectedContext = loadContext !== null && (!contextLimit || loadContext <= contextLimit) ? loadContext : defaultContext;
   const loadedInstance = live?.loaded.find((l) => l.model_key === installedKey);
   // Several builds can share a quantization label, so match the exact recommended file first.
   const recommendedFile =
@@ -384,11 +389,11 @@ function DetailPanel({ repo, initial, onClose }: { repo: string; initial: ModelC
             ) : (
               <Button variant="primary" loading={busy === "load"} onClick={() => act("load", async () => {
                 const result = await api.post<{ load_config?: { context_length?: number } }>("/api/models/load", {
-                  model_key: installedKey, context_length: useFullContext ? fullContext : fit.context_length,
+                  model_key: installedKey, context_length: selectedContext,
                 });
-                if (useFullContext && result.load_config?.context_length !== fullContext) {
+                if (result.load_config?.context_length && result.load_config.context_length !== selectedContext) {
                   void useApp.getState().loadLive();
-                  throw new Error(t("LM Studio did not confirm the requested 1,048,576-token context."));
+                  throw new Error(t("LM Studio loaded {n} tokens of context.", { n: result.load_config.context_length.toLocaleString() }));
                 }
               }, t("Model loaded in LM Studio"))}>
                 {t("Load in LM Studio")}
@@ -407,14 +412,15 @@ function DetailPanel({ repo, initial, onClose }: { repo: string; initial: ModelC
           </Button>
         )}
       </div>
-      {qwen4 && <div className="mt-3 grid gap-2 px-5 text-xs text-ink-2">
-        <p>{t("Q4_K_M or UD-IQ4_XS are starting points for 16 GB GPUs. Speed at 1M tokens needs a long-prompt benchmark.")}</p>
-        {installedKey && !loadedInstance && <label className="flex items-center gap-2">
-          <input type="checkbox" checked={useFullContext} disabled={busy !== null}
-            onChange={(event) => setUseFullContext(event.target.checked)} />
-          {t("Request the full 1,048,576-token context")}
-        </label>}
-      </div>}
+      {installedKey && !loadedInstance && <label className="mt-3 flex items-center gap-2 px-5 text-xs text-ink-2">
+        {t("Context window")}
+        <Select value={selectedContext} disabled={busy !== null} onChange={(event) => setLoadContext(Number(event.target.value))}>
+          {contextWindows(contextLimit, defaultContext).map((size) => <option key={size} value={size}>{contextLabel(size)}</option>)}
+        </Select>
+      </label>}
+      {qwen4 && <p className="mt-3 px-5 text-xs text-ink-2">
+        {t("Q4_K_M or UD-IQ4_XS are starting points for 16 GB GPUs. Speed at 1M tokens needs a long-prompt benchmark.")}
+      </p>}
 
       {installing && (
         <div className="mt-3 px-5">

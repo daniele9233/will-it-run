@@ -51,6 +51,7 @@ from agentfit.fit import accuracy as accuracy_mod
 from agentfit.hardware import live_memory
 from agentfit.i18n import tr
 from agentfit.imagegen.lab import ThreeDLab
+from agentfit.inkling import KEY as INKLING_KEY
 from agentfit.lmstudio import DOWNLOAD_URL, LMStudioError
 from agentfit.logging_setup import get_logger, read_log_tail, redact
 from agentfit.qwen4_fast import KEY as QWEN4_FAST_KEY
@@ -268,6 +269,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         finally:
             svc.strata.close()
             svc.qwen4_fast.close()
+            svc.inkling.unload()
 
     app = FastAPI(
         title=f"{branding.APP_NAME} Core",
@@ -994,42 +996,57 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         if body.blender_preset and not body.blender:
             raise HTTPException(status_code=400, detail=tr("Enable Blender to select a Blender workflow."))
         requested = body.context_length
-        if body.images and body.model_key != STRATA_KEY:
-            raise HTTPException(status_code=400, detail=tr("Choose Qwen4 Compact with vision to attach images."))
-        if body.blender:
-            if body.model_key != STRATA_KEY:
-                raise HTTPException(status_code=400, detail=tr("Choose Qwen4 Compact to use Blender in Chat."))
-            if blender.find_executable() is None:
-                raise HTTPException(status_code=409, detail=tr("Blender could not be found on this PC."))
+        if (body.images or body.blender_preset) and body.model_key not in (STRATA_KEY, INKLING_KEY):
+            raise HTTPException(status_code=400, detail=tr("Choose Qwen4 Compact or Inkling 2 Mini with vision to use images."))
+        if body.blender and blender.find_executable() is None:
+            raise HTTPException(status_code=409, detail=tr("Blender could not be found on this PC."))
         if is_cloud(body.model_key):
-            if requested is not None:
-                raise HTTPException(status_code=400, detail=tr("The cloud provider sets this model's context window."))
+            try:
+                context_limit = svc.cloud.context_length(body.model_key)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
         elif body.model_key == STRATA_KEY:
             strata_model = svc.strata.installed()
             if strata_model is None:
                 raise HTTPException(status_code=409, detail=tr("The local Qwen4 Strata files are missing."))
             if (body.images or body.blender_preset) and not strata_model.vision:
                 raise HTTPException(status_code=409, detail=tr("The local Strata image reader is unavailable."))
-            if body.images:
-                try:
-                    for image in body.images:
-                        decode_image(image)
-                except ValueError as exc:
-                    raise HTTPException(status_code=400, detail=tr("Attach up to four PNG or JPEG images, each at most 5 MB.")) from exc
+            context_limit = svc.chats.strata_limit()
+            if isinstance(requested, int) and requested > context_limit:
+                raise HTTPException(status_code=400, detail=tr(
+                    "Strata is limited to {n} tokens of context on this PC, so its KV cache cannot overflow the graphics memory.",
+                    n=f"{context_limit:,}",
+                ))
         elif body.model_key == QWEN4_FAST_KEY:
             fast_model = svc.qwen4_fast.installed()
             if fast_model is None:
                 raise HTTPException(status_code=409, detail=tr("The local qwen4_fast files are missing."))
-            if isinstance(requested, int) and fast_model.max_context_length and requested > fast_model.max_context_length:
-                raise HTTPException(status_code=400, detail=tr("The requested context exceeds this model's maximum."))
+            context_limit = fast_model.max_context_length
+        elif body.model_key == INKLING_KEY:
+            inkling_model = svc.inkling.installed()
+            if inkling_model is None:
+                raise HTTPException(status_code=409, detail=tr("The local Inkling 2 Mini files or llama.cpp server are missing."))
+            if (body.images or body.blender_preset) and not inkling_model.vision:
+                raise HTTPException(status_code=409, detail=tr("The local Inkling image reader is unavailable."))
+            context_limit = inkling_model.max_context_length
         else:
             model = next((m for m in svc.chat_models() if m.model_key == body.model_key), None)
             if model is None:
                 raise HTTPException(status_code=409, detail="Choose a model that is installed in LM Studio, or a cloud model.")
-            if isinstance(requested, int) and model.max_context_length and requested > model.max_context_length:
-                raise HTTPException(status_code=400, detail=tr("The requested context exceeds this model's maximum."))
+            context_limit = model.max_context_length
             if not svc.runtime.ensure_server():
                 raise HTTPException(status_code=503, detail="LM Studio's local server is not running and could not be started.")
+        if isinstance(requested, int) and context_limit and requested > context_limit:
+            raise HTTPException(status_code=400, detail=tr("The requested context exceeds this model's maximum."))
+        if requested is None:
+            default_context = svc.settings.models.default_context_length
+            requested = min(default_context, context_limit) if context_limit else default_context
+        if body.images:
+            try:
+                for image in body.images:
+                    decode_image(image)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=tr("Attach up to four PNG or JPEG images, each at most 5 MB.")) from exc
         try:
             chat = svc.chats.get(chat_id) if chat_id else svc.chats.create(body.message, body.model_key)
         except ChatError as exc:

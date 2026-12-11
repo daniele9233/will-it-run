@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from agentfit.events import EventBus
 from agentfit.lmstudio.client import LMStudioClient, LMStudioError
 from agentfit.workflows import schemas
-from agentfit.workflows.compiler import LiveText, parse_structured
+from agentfit.workflows.compiler import AgentProgress, LiveText, _usage, parse_structured
 from agentfit.workflows.dsl import AgentDef, load_yaml
 from agentfit.workflows.runner import RunManager
 from fakes import FakeRuntime
@@ -280,3 +280,19 @@ edges:
     record = manager.start(definition, "x", workspace=str(tmp_path / "ws"), background=False)
     assert record.status == "completed"
     assert all("on_delta" not in call["kwargs"] for call in runtime.calls)
+
+
+def test_native_decode_speed_ignores_the_model_load_time() -> None:
+    progress = AgentProgress(messages=[], instance_id="fast")
+    _usage(
+        progress,
+        {
+            "choices": [{"message": {"content": "ok"}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 20},
+            "timings": {"decode_tokens_per_second": 100.0},
+        },
+        seconds=20.0,
+    )
+    # 20 tokens at 100 tok/s is 0.2 s of generation, not the 20 s the engine took to load.
+    assert progress.generation_seconds == pytest.approx(0.2)
+    assert progress.output_tokens == 20

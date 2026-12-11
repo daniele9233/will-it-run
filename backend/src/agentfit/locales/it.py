@@ -11,6 +11,10 @@ MESSAGES: dict[str, str] = {
     "Qwen4 Strata is available for text chat.": "Qwen4 Strata è disponibile per la chat testuale.",
     "Choose Qwen4 Compact to use Blender in Chat.": "Scegli Qwen4 Compact per usare Blender nella chat.",
     "Choose Qwen4 Compact with vision to attach images.": "Scegli Qwen4 Compact con visione per allegare immagini.",
+    "Choose Qwen4 Compact or Inkling 2 Mini with vision to use images.": "Scegli Qwen4 Compact o Inkling 2 Mini con visione per usare le immagini.",
+    "The local Inkling 2 Mini files or llama.cpp server are missing.": "Mancano i file locali di Inkling 2 Mini o il server llama.cpp.",
+    "The local Inkling image reader is unavailable.": "Il lettore locale di immagini di Inkling non è disponibile.",
+    "Inkling 2 Mini could not start at {n} tokens. See {path}.": "Impossibile avviare Inkling 2 Mini con {n} token. Consulta {path}.",
     "The local Strata image reader is unavailable.": "Il lettore locale di immagini Strata non è disponibile.",
     "Attach up to four PNG or JPEG images, each at most 5 MB.": "Allega fino a quattro immagini PNG o JPEG da massimo 5 MB ciascuna.",
     "Blender could not be found on this PC.": "Blender non è stato trovato su questo PC.",
@@ -594,4 +598,6 @@ MESSAGES.update({
     "Complete AnyFlow setup before generating.": "Completa la configurazione di AnyFlow prima di generare.",
     "Preparing the isolated AnyFlow runtime.": "Preparazione del runtime isolato di AnyFlow.",
     "This video model takes text prompts only.": "Questo modello video accetta solo prompt testuali.",
+    "The visual Blender review needs Qwen4 Compact with vision.": "La revisione visiva di Blender richiede Qwen4 Compact con visione.",
+    "Strata is limited to {n} tokens of context on this PC, so its KV cache cannot overflow the graphics memory.": "Su questo PC Strata è limitato a {n} token di contesto, così la sua cache KV non può superare la memoria grafica.",
 })

@@ -1,4 +1,4 @@
-import { Brain, Check, ChevronRight, CircleAlert, ClipboardCopy, FolderGit2, FolderOpen, Loader2, LocateFixed, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, Plus, RefreshCw, ShieldAlert, ShieldCheck, ShieldOff, ShieldX, Square, Terminal, Trash2, UserCheck } from "lucide-react";
+import { Box, Brain, Check, ChevronRight, CircleAlert, ClipboardCopy, FilePenLine, FileText, FolderGit2, FolderOpen, GitBranch, ListTree, Loader2, LocateFixed, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, Play, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, ShieldOff, ShieldX, Square, Terminal, Trash2, UserCheck, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { LiveGraph } from "../components/LiveGraph";
@@ -10,6 +10,7 @@ import { errorMessage, useBus, useInterval, useLoad } from "../lib/hooks";
 import { deriveGraph } from "../lib/liveRun";
 import { SESSION_PANEL, clampPanelWidth, loadPanelPrefs, repoName, savePanelPrefs, sourceFromEvent, sourcePayload, type ApprovalMode, type FollowUpMode, type PanelPrefs, type RunSource } from "../lib/runSource";
 import { useApp } from "../lib/store";
+import { editDiff, toolDetail, toolFacts, toolLineCount, toolOutput, toolScript, toolTitle, type DiffLine } from "../lib/toolDisplay";
 import type { InstalledModel, PendingApproval, RunEvent, RunRecord, WorkflowDef, WorkflowInfo } from "../lib/types";
 import { t } from "../lib/i18n";
 import { SessionQuestions } from "./Chat";
@@ -148,6 +149,62 @@ function JsonBlock({ value }: { value: unknown }) {
   return <pre className="selectable max-h-80 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-2">{JSON.stringify(value, null, 2)}</pre>;
 }
 
+/** The title of a tool, written as a literal so the Italian catalog finds every one. */
+function toolLabel(tool: string): string {
+  switch (tool) {
+    case "write_file": return t("Write file");
+    case "edit_file": return t("Edit file");
+    case "read_file":
+    case "read_file_chunk": return t("Read file");
+    case "list_dir": return t("List folder");
+    case "delete_file": return t("Delete file");
+    case "run_python": return t("Run Python");
+    case "run_tests": return t("Run tests");
+    case "powershell": return t("Run command");
+    case "git": return t("Git");
+    case "blender_scene_info": return t("Read the Blender scene");
+    case "blender_execute": return t("Run Blender script");
+    case "list_windows": return t("List windows");
+    case "active_window": return t("Read active window");
+    case "read_clipboard": return t("Read clipboard");
+    case "screenshot": return t("Take a screenshot");
+    case "open_application": return t("Open application");
+    case "type_text": return t("Type text");
+    case "click": return t("Click");
+    case "recall": return t("Search the memory");
+    case "remember": return t("Save to the memory");
+    default: return toolTitle(tool);
+  }
+}
+
+function ToolIcon({ tool }: { tool: string }) {
+  const props = { size: 13, className: "shrink-0 text-ink-3", "aria-hidden": true } as const;
+  if (tool === "write_file" || tool === "edit_file" || tool === "read_file") return <FilePenLine {...props} />;
+  if (tool === "list_dir") return <ListTree {...props} />;
+  if (tool === "delete_file") return <Trash2 {...props} />;
+  if (tool === "git") return <GitBranch {...props} />;
+  if (tool === "run_python" || tool === "run_tests" || tool === "powershell" || tool === "click" || tool === "type_text") return <Terminal {...props} />;
+  if (tool === "blender_scene_info" || tool === "blender_execute") return <Box {...props} />;
+  if (tool === "recall" || tool === "remember") return <Brain {...props} />;
+  if (tool === "screenshot" || tool === "read_clipboard" || tool === "list_windows" || tool === "active_window") return <Search {...props} />;
+  if (tool === "open_application") return <Play {...props} />;
+  if (tool === "read_file_chunk") return <FileText {...props} />;
+  return <Wrench {...props} />;
+}
+
+/** A unified diff: additions green, removals red, unchanged lines quiet. */
+function DiffBlock({ lines }: { lines: DiffLine[] }) {
+  return (
+    <pre className="selectable max-h-80 overflow-auto rounded-md border border-line bg-bg py-2 font-mono text-xs leading-relaxed">
+      {lines.map((line, index) => (
+        <div key={index} className={cx("whitespace-pre-wrap px-3", line.kind === "add" ? "bg-ok/10 text-ok" : line.kind === "del" ? "bg-bad/10 text-bad" : "text-ink-3")}>
+          {line.kind === "add" ? "+ " : line.kind === "del" ? "- " : "  "}{line.text || " "}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
 function OutputSummary({ output }: { output: Record<string, unknown> }) {
   const summary = typeof output.summary === "string" ? output.summary : typeof output.objective === "string" ? output.objective : typeof output.title === "string" ? output.title : null;
   // A check names its outcome (NO_VERIFIED_CLAIMS, INSUFFICIENT_CONSENSUS, ...): show that, not a bare pass or fail.
@@ -165,25 +222,34 @@ function OutputSummary({ output }: { output: Record<string, unknown> }) {
   );
 }
 
-export function ToolCard({ events }: { events: RunEvent[] }) {
+export function ToolCard({ events, repeat = 1 }: { events: RunEvent[]; repeat?: number }) {
   const [open, setOpen] = useState(false);
+  const [scriptOpen, setScriptOpen] = useState(false);
   const last = events[events.length - 1];
   if (!last) return null;
   const p = last.payload;
+  const tool = String(p.tool ?? "");
   const status = String(p.status ?? "");
   const tone: Tone = status === "success" ? "ok" : status === "running" ? "accent" : status === "denied" ? "limited" : "bad";
   const args = (p.arguments ?? {}) as Record<string, unknown>;
-  const headline = typeof args.command === "string" ? args.command : typeof args.path === "string" ? args.path : typeof args.args === "string" ? `git ${args.args}` : Object.keys(args).length ? JSON.stringify(args) : "";
+  const detail = toolDetail(tool, args);
+  const lines = toolLineCount(tool, args);
+  const diff = editDiff(tool, args);
+  const script = toolScript(tool, args);
+  const output = toolOutput(events);
+  const facts = toolFacts(args);
   return (
     <div className="rounded-md border border-line bg-bg">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-2.5 px-3 py-2 text-left">
-        <Terminal size={13} className="text-ink-3" aria-hidden />
+        <ToolIcon tool={tool} />
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs">
-            <span className="font-semibold">{String(p.label ?? p.tool)}</span>
+            <span className="font-semibold">{toolLabel(tool)}</span>
+            {repeat > 1 && <Badge tone="off">{t("× {n}", { n: repeat })}</Badge>}
             {p.risk === "high" && <Badge tone="bad">{t("HIGH RISK")}</Badge>}
+            {lines !== null && <span className="tabular text-2xs text-ink-3">{t("{n} lines", { n: lines.toLocaleString() })}</span>}
           </div>
-          <div className="selectable truncate font-mono text-xs text-ink-2">{headline}</div>
+          {detail && <div className="selectable truncate font-mono text-xs text-ink-2" title={detail}>{detail}</div>}
         </div>
         <div className="flex items-center gap-2 text-xs">
           {typeof p.duration === "number" && <span className="tabular text-ink-3">{duration(p.duration)}</span>}
@@ -193,9 +259,25 @@ export function ToolCard({ events }: { events: RunEvent[] }) {
       </button>
       {open && (
         <div className="fade-in grid gap-2 border-t border-line p-3">
-          <div className="text-2xs text-ink-3">{String(p.reason ?? "")}</div>
-          <JsonBlock value={args} />
-          {typeof p.output === "string" && <pre className="selectable max-h-72 overflow-auto rounded-md border border-line bg-panel p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-2">{p.output}</pre>}
+          {p.reason ? <div className="text-2xs text-ink-3">{String(p.reason)}</div> : null}
+          {diff && <DiffBlock lines={diff} />}
+          {!diff && facts.length > 0 && (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+              {facts.map((fact) => (
+                <div key={fact.key} className="contents">
+                  <dt className="text-ink-3">{fact.key}</dt>
+                  <dd className="selectable min-w-0 break-words font-mono text-ink-2">{fact.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {script && scriptOpen && <pre className="selectable max-h-72 overflow-auto rounded-md border border-line bg-panel p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-2">{script}</pre>}
+          {script && (
+            <button type="button" className="w-fit text-2xs text-ink-3 underline-offset-2 hover:text-ink hover:underline" onClick={() => setScriptOpen(!scriptOpen)}>
+              {scriptOpen ? t("Hide the script") : t("Show the script")}
+            </button>
+          )}
+          {output && <pre className="selectable max-h-72 overflow-auto rounded-md border border-line bg-panel p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-2">{output}</pre>}
         </div>
       )}
     </div>
@@ -479,7 +561,15 @@ export function SwitchLine({ event }: { event: RunEvent }) {
 export function ApprovalCard({ approval, onDecide }: { approval: PendingApproval; onDecide: (approved: boolean, comment: string) => void }) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scriptOpen, setScriptOpen] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
   const tool = approval.kind === "tool";
+  const toolName = String(approval.payload.tool ?? "");
+  const args = (approval.payload.arguments ?? {}) as Record<string, unknown>;
+  const diff = tool ? editDiff(toolName, args) : null;
+  const lineCount = tool ? toolLineCount(toolName, args) : null;
+  const script = tool ? toolScript(toolName, args) : null;
+  const facts = tool ? toolFacts(args) : [];
   const decide = (approved: boolean) => {
     setBusy(true);
     onDecide(approved, comment);
@@ -493,9 +583,32 @@ export function ApprovalCard({ approval, onDecide }: { approval: PendingApproval
       <div className="mb-5 rounded-lg border border-warn bg-surface p-4">
         <div className="text-sm font-semibold">{tool ? t("Approve this action?") : approval.kind === "escalation" ? t("An agent failed") : t("Your approval is needed")}</div>
         <p className="selectable mt-1 max-w-[75ch] text-sm text-ink-2">{approval.prompt}</p>
-        {tool && approval.payload.arguments !== undefined && (
-          <div className="mt-2.5">
-            <JsonBlock value={approval.payload.arguments} />
+        {tool && diff && (
+          <div className="mt-2.5 grid gap-1.5">
+            <button type="button" className="w-fit text-2xs text-ink-3 underline-offset-2 hover:text-ink hover:underline" onClick={() => setDiffOpen(!diffOpen)}>
+              {diffOpen
+                ? t("Hide changes")
+                : lineCount !== null ? t("Show changes ({n} lines)", { n: lineCount.toLocaleString() }) : t("Show changes")}
+            </button>
+            {diffOpen && <DiffBlock lines={diff} />}
+          </div>
+        )}
+        {tool && !diff && facts.length > 0 && (
+          <dl className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+            {facts.map((fact) => (
+              <div key={fact.key} className="contents">
+                <dt className="text-ink-3">{fact.key}</dt>
+                <dd className="selectable min-w-0 break-words font-mono text-ink-2">{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {tool && script && (
+          <div className="mt-2.5 grid gap-1.5">
+            <button type="button" className="w-fit text-2xs text-ink-3 underline-offset-2 hover:text-ink hover:underline" onClick={() => setScriptOpen(!scriptOpen)}>
+              {scriptOpen ? t("Hide the script") : t("Show the script")}
+            </button>
+            {scriptOpen && <pre className="selectable max-h-72 overflow-auto rounded-md border border-line bg-bg p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-2">{script}</pre>}
           </div>
         )}
         {!tool && approval.payload.output !== undefined && approval.payload.output !== null && (

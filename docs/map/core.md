@@ -13,7 +13,7 @@ Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, 
 | `__init__.py` | 6 | Will It Run core: hardware analysis, model fit, LM Studio integration and LangGraph teams. |  | test_api.py, test_arena_scoring.py, test_clone_picture.py +8 |
 | `__main__.py` | 5 |  |  |  |
 | `api/__init__.py` | 2 | Local HTTP API consumed by the desktop UI. |  | test_api.py, test_relayvsr.py, test_video.py +1 |
-| `app.py` | 400 | Service container: wires storage, hardware, runtime, catalog and engines together. | **AppServices**, get_services() | test_api.py, test_arena_api.py, test_brain.py +7 |
+| `app.py` | 410 | Service container: wires storage, hardware, runtime, catalog and engines together. | **AppServices**, get_services() | test_api.py, test_arena_api.py, test_brain.py +7 |
 | `arena/__init__.py` | 15 | The Arena: reliability tests for models, checked by code and never by another model. |  | test_arena_assets.py, test_arena_bank.py, test_arena_basics.py +6 |
 | `benchmark/__init__.py` | 4 |  |  | test_core.py |
 | `blender.py` | 60 | The local Blender executable shared by chat and Layout to Render. | find_executable(), executable_version() | test_api.py, test_strata_blender.py |
@@ -22,15 +22,15 @@ Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, 
 | `brain/__init__.py` | 33 | The Project Brain: the permanent memory of each project. |  | test_api.py, test_brain.py, test_clone.py +1 |
 | `branding.py` | 20 | Single source of truth for product naming. |  | test_core.py |
 | `catalog/__init__.py` | 18 |  |  | test_catalog.py, test_teams.py |
-| `chat.py` | 342 | Chat: one model, one conversation, the same tools and the same place of work as a team. | **ChatError**, **ChatService**, session_chat_id(), answering_model(), session_background(), definition() | test_api.py, test_followups.py |
+| `chat.py` | 411 | Chat: one model, one conversation, the same tools and the same place of work as a team. | **ChatError**, **ChatService**, session_chat_id(), answering_model(), session_background(), definition() | test_api.py, test_followups.py |
 | `cli.py` | 961 | ``agentfit`` command line interface. | hardware(), models(), recommend(), model_search(), model_info(), model_install(), benchmark(), team_create(), workflow_list() +21 more | test_project_memory.py |
 | `clone/__init__.py` | 2 | Clone a site: an address in, a project on this PC out (ai-site-cloner, driven by the model the person chooses). |  | test_clone.py, test_clone_compose.py, test_clone_dna.py +10 |
 | `cloud/__init__.py` | 8 | Cloud models (Claude, ChatGPT, DeepSeek, Gemini) next to the local ones. |  | test_cloud.py |
-| `config.py` | 207 | User settings, stored as YAML in %APPDATA%\Will It Run\settings.yaml. | **AlignmentPreference**, **ExperienceMode**, **RuntimeSettings**, **HardwareSettings**, **StorageSettings**, **ModelSettings**, **PerformanceSettings**, **WorkflowSettings**, **MemorySettings** +9 more | test_api.py, test_arena_api.py, test_brain.py +14 |
+| `config.py` | 216 | User settings, stored as YAML in %APPDATA%\Will It Run\settings.yaml. | **AlignmentPreference**, **ExperienceMode**, **RuntimeSettings**, **HardwareSettings**, **StorageSettings**, **ModelSettings**, **PerformanceSettings**, **WorkflowSettings**, **MemorySettings** +9 more | test_api.py, test_arena_api.py, test_brain.py +14 |
 | `db.py` | 164 | SQLite storage with forward-only numbered migrations. | **Database**, utcnow(), get_db(), reset_default_db() | test_api.py, test_arena_api.py, test_brain.py +9 |
 | `doctor.py` | 170 | ``willitrun doctor``: environment checks reported as PASS, WARNING or FAIL. | **Check**, run_doctor(), overall() |  |
 | `downloads.py` | 559 | Download manager: disk-safety gate, queue, progress, retry, resume and cancel. | **UnsafeDownload**, **DownloadError**, **DownloadRequest**, **DownloadRecord**, **DownloadManager**, normalize_folder() | test_downloads.py |
-| `ecc.py` | 147 | Install and use selected ECC guides in Will It Run's local chat. | **EccError**, catalog(), install(), chat_context() | test_api.py |
+| `ecc.py` | 150 | Install and use selected ECC guides in Will It Run's local chat. | **EccError**, catalog(), install(), chat_context() | test_api.py |
 | `ecc_catalog.py` | 321 | ECC catalog snapshot. |  |  |
 | `events.py` | 52 | In-process publish/subscribe bus feeding the UI's live event stream. | **EventBus** | test_api.py, test_arena_api.py, test_arena_quants.py +27 |
 | `fit/__init__.py` | 37 |  |  | test_catalog.py, test_fit.py, test_i18n.py |
@@ -38,16 +38,17 @@ Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, 
 | `hardware/__init__.py` | 30 |  |  | test_hardware.py |
 | `i18n.py` | 93 | Tiny gettext-style localization: the English text is the key. | **LanguageMiddleware**, system_language(), resolve(), set_default_language(), set_request_language(), reset_request_language(), current_language(), tr() | test_arena_scoring.py, test_clone_compose.py, test_clone_skills.py +1 |
 | `imagegen/__init__.py` | 22 | Image generation and editing through ComfyUI. |  | test_hi3d.py, test_imagegen.py, test_importer.py +6 |
+| `inkling.py` | 163 | Run the installed Inkling GGUF through a private llama.cpp server. | **InklingChat** | test_api.py |
 | `lmstudio/__init__.py` | 19 |  |  | test_lmstudio.py |
 | `locales/__init__.py` | 6 | Translation catalogs, keyed by the English text. |  |  |
 | `logging_setup.py` | 111 | Structured JSON-lines logging with secret redaction. | **JsonFormatter**, redact_text(), redact(), configure_logging(), get_logger(), log_event(), read_log_tail() | test_core.py |
 | `media_runtime.py` | 256 | Isolated local media runtimes; never install ML dependencies in the core environment. | **ModelDiskSpaceError**, local_media_tools(), private_env(), run_logged(), install_local_package(), isolated_python(), source_checkout(), safe_member(), digest_file() +2 more | test_media_runtime.py |
 | `migrations/__init__.py` | 1 |  |  |  |
 | `paths.py` | 113 | Windows data locations. | adopt_legacy_data(), local_dir(), roaming_dir(), ensure(), db_path(), checkpoint_db_path(), cache_dir(), logs_dir(), workspaces_dir() +2 more | test_clone_picture.py, test_core.py |
-| `qwen4_fast.py` | 512 | Local Qwen4-35B-A3B chat through the qwen4_fast engine. | **Qwen4FastChat** | test_qwen4_fast.py |
+| `qwen4_fast.py` | 541 | Local Qwen4-35B-A3B chat through the qwen4_fast engine. | **Qwen4FastChat**, is_native_weights() | test_gateway.py, test_qwen4_fast.py |
 | `runtime.py` | 89 | Model runtime abstraction. | **RuntimeUnavailable**, **ModelRuntime** | test_lmstudio.py, test_qwen4_fast.py, test_strata_blender.py |
 | `storage.py` | 180 | Disk-space safety for model downloads. | **StorageLocation**, **DiskPlan**, drive_of(), reserve_gb(), free_gb_at(), plan_download(), storage_locations() | test_api.py, test_downloads.py, test_imagegen.py +1 |
-| `strata.py` | 584 | Local Qwen4 Compact chat using the isolated Strata installation. | **StrataChat**, is_ple_table(), is_ple_key() | test_api.py, test_arena_api.py, test_strata_blender.py |
-| `strata_worker.py` | 894 | Run with Strata's Python so its tokenizer dependencies stay outside the core. | **ResidentEngine**, decode_image(), image_urls(), emit(), choose_context(), generation_options(), total_ram_mib(), startup_memory_profiles(), is_retryable_startup_error() +3 more | test_api.py, test_strata_blender.py |
+| `strata.py` | 603 | Local Qwen4 Compact chat using the isolated Strata installation. | **StrataChat**, safe_context(), is_ple_table(), is_ple_key() | test_api.py, test_arena_api.py, test_gateway.py +1 |
+| `strata_worker.py` | 900 | Run with Strata's Python so its tokenizer dependencies stay outside the core. | **ResidentEngine**, decode_image(), image_urls(), emit(), choose_context(), generation_options(), total_ram_mib(), startup_memory_profiles(), is_retryable_startup_error() +3 more | test_api.py, test_strata_blender.py |
 | `teams/__init__.py` | 2 | AI team builder: specializations, roles, model assignment and resource planning. |  | test_i18n.py, test_teams.py, test_verification.py +1 |
 | `workflows/__init__.py` | 2 | Workflow DSL, validator, LangGraph compiler and run manager. |  | test_api.py, test_autotune_and_sources.py, test_clone.py +12 |

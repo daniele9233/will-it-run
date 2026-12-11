@@ -803,3 +803,36 @@ The safe configuration is `pf_chunk = 16` plus `d_out_ids` allocated for
 ~850–1,010 tok/s. Do not restore `pf_chunk=512` or a 64/16 tile loop without
 an upstream kernel fix: both were reproduced as corrupting reads.
 
+
+
+## 2026-12-08 - Strata's KV cache is outside the model gateway's VRAM fit
+
+Strata allocates its own KV cache from the context it is given, so the gateway's "load, measure,
+lower the context" loop never runs for it. On a 16 GB RTX 4080 SUPER a chat opened at 512K: the
+Strata worker died immediately, the driver watchdog fired (`LiveKernelEvent` 141) and Windows
+rebooted with bugcheck 9F. The run was later marked "Interrupted when Will It Run closed."
+
+Rule: any local engine that allocates memory itself gets a hardware-derived ceiling before its
+context is passed (`strata.safe_context()`); a chat defaults to 128K, not to the largest window a
+model supports. Also, LM Studio indexes `models/iq3_xxs/Qwen4-35B-A3B-ngram-IQ4_NL.gguf` as
+`iq3_xxs`, but it is a second split that only the native engine can open. Hide it from the Chat
+model list (`qwen4_fast.is_native_weights`) instead of letting the load fail with "illegal split
+file idx".
+
+
+## 2026-12-08 - An old native binary and two resident engines produced another reboot
+
+The second reboot was at 17:38 with a Qwen4 Fast turn at 16K, not Strata. The engine log showed
+`pf_chunk=512`: the `qwen4-fast-sm89-prefill.patch` was in the source but the executable had not
+been rebuilt, so a long prefill hit the known illegal CUDA access. The lesson is to check the
+engine's own startup line (`pf_chunk=...`, `max_seq=...`) before trusting a source patch, and to
+rebuild the binary after applying it.
+
+The model gateway also had two branches (`strata`, `qwen4_fast`) that returned a lease without
+calling `_swap`, so they could allocate their own VRAM while an LM Studio model or the other
+native engine was still loaded. `_stop_native()` and `_free_card_for_native()` now run before
+either one is used. Do not remove them: these engines allocate outside the measured VRAM fit.
+
+Qwen4 Fast at 128K works on the 16 GB card only with the patched prefill and 0.71 GB of experts
+in pinned RAM (15.79/15.99 GiB). Check the engine log after any future rebuild; at `pf_chunk=512`
+the same request crashes the driver again.

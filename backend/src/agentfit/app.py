@@ -35,12 +35,13 @@ from agentfit.imagegen import ImageStudio
 from agentfit.imagegen.components import ComponentStore
 from agentfit.imagegen.engine import ComfyEngine
 from agentfit.imagegen.trellis import TrellisStudio
+from agentfit.inkling import InklingChat
 from agentfit.lmstudio import LMStudioRuntime
 from agentfit.lmstudio.models import InstalledModel, LMStudioInstall
 from agentfit.logging_setup import configure_logging, get_logger, log_event
-from agentfit.qwen4_fast import Qwen4FastChat
+from agentfit.qwen4_fast import Qwen4FastChat, is_native_weights
 from agentfit.runtime import RuntimeUnavailable
-from agentfit.strata import StrataChat, is_ple_table
+from agentfit.strata import StrataChat, is_ple_table, safe_context
 from agentfit.teams.builder import TeamBuilder
 from agentfit.workflows.dsl import ModelSlot
 from agentfit.workflows.model_manager import GatewayOptions, ModelManager, nvidia_vram_probe
@@ -80,6 +81,7 @@ class AppServices:
         self.cloud = CloudService(self.db, max_context=lambda: self.settings.cloud.max_context)
         self.strata = StrataChat()
         self.qwen4_fast = Qwen4FastChat()
+        self.inkling = InklingChat()
         self.catalog = CatalogService(self.db, self.settings)
         self.workflows = WorkflowStore(self.db)
 
@@ -138,7 +140,7 @@ class AppServices:
     @property
     def models_runtime(self) -> HybridRuntime:
         """What runs call: LM Studio for local models, the provider's API for ``cloud:`` ones."""
-        return HybridRuntime(self.runtime, self.cloud, strata=self.strata, qwen4_fast=self.qwen4_fast)
+        return HybridRuntime(self.runtime, self.cloud, strata=self.strata, qwen4_fast=self.qwen4_fast, inkling=self.inkling)
 
     def lmstudio_status(self, *, deep: bool = False) -> LMStudioInstall:
         return self.runtime.status(deep=deep)
@@ -154,10 +156,15 @@ class AppServices:
         return models
 
     def chat_models(self) -> list[InstalledModel]:
-        models = [model for model in self.installed_models() if not is_ple_table(model)]
+        models = [model for model in self.installed_models()
+                  if model.type == "llm" and not is_ple_table(model) and not is_native_weights(model)]
         fast = self.qwen4_fast.installed()
         native = self.strata.installed()
-        local = [model for model in (fast, native) if model is not None]
+        if native is not None:
+            # Strata allocates its own KV cache, outside the gateway's VRAM fit. Offer
+            # only the window this PC was measured to survive.
+            native = native.model_copy(update={"max_context_length": safe_context(self.budget().vram_usable_gb)})
+        local = [model for model in (fast, native, self.inkling.installed()) if model is not None]
         return [*local, *models]
 
     # -- engines ------------------------------------------------------------
@@ -288,7 +295,10 @@ class AppServices:
     def chats(self) -> ChatService:
         with self._lock:
             if self._chats is None:
-                self._chats = ChatService(self.db, self.runs)
+                self._chats = ChatService(
+                    self.db, self.runs,
+                    strata_max_context=lambda: safe_context(self.budget().vram_usable_gb),
+                )
             return self._chats
 
     @property

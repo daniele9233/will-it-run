@@ -19,6 +19,7 @@ from agentfit.chat import ChatService
 from agentfit.config import Settings
 from agentfit.db import Database
 from agentfit.events import EventBus
+from agentfit.inkling import KEY as INKLING_KEY
 from agentfit.lmstudio.models import InstalledModel, LMStudioInstall
 from agentfit.strata import CONTEXT as STRATA_CONTEXT
 from agentfit.strata import KEY as STRATA_KEY
@@ -82,6 +83,49 @@ def test_health_and_app_info(api):
     assert info["name"] == "Will It Run" and info["lmstudio_download_url"].startswith("https://lmstudio.ai")
 
 
+def test_inkling_chat_uses_default_context_and_can_change_it(api, monkeypatch):
+    native = InstalledModel(model_key=INKLING_KEY, display_name="Inkling 2 Mini", vision=True, max_context_length=1_048_576)
+    loads = []
+    monkeypatch.setattr(api.services.inkling, "installed", lambda: native)
+    monkeypatch.setattr(api.services.inkling, "load", loads.append)
+    monkeypatch.setattr(api.services.inkling, "complete", lambda messages, **options: api.runtime.complete(INKLING_KEY, messages, **options))
+    api.services.runs.runtime = api.services.models_runtime
+    selectable = api.get("/api/chats/models").json()["models"]
+    assert any(model["model_key"] == INKLING_KEY for model in selectable)
+    assert api.get("/api/settings").json()["models"]["default_context_length"] == 131_072
+    assert not api.services.inkling.is_loaded()
+    api.runtime.online = False
+    response = api.post("/api/chats", json={"message": "Ciao", "model_key": INKLING_KEY})
+    assert response.status_code == 200, response.text
+    chat_id = response.json()["chat"]
+    assert wait_for_run(api, response.json()["run"])["run"]["status"] == "completed"
+    assert set(loads) == {131_072}
+    loads.clear()
+    response = api.post(f"/api/chats/{chat_id}/messages", json={
+        "message": "Ciao ancora", "model_key": INKLING_KEY, "context_length": 65_536,
+    })
+    assert response.status_code == 200, response.text
+    assert wait_for_run(api, response.json()["run"])["run"]["status"] == "completed"
+    assert set(loads) == {65_536}
+    assert api.get(f"/api/chats/{chat_id}").json()["context_length"] == 65_536
+
+
+def test_ecc_catalog_localizes_all_titles_and_summaries(api):
+    from agentfit.locales.ecc_it import ITEMS_IT
+
+    def items(language):
+        return api.get("/api/ecc/catalog", headers={"X-Willitrun-Lang": language}).json()["items"]
+
+    italian, english = items("it"), items("en")
+    assert {guide["id"] for guide in english} == set(ITEMS_IT)
+    assert [(guide["id"], guide["available"]) for guide in italian] == [
+        (guide["id"], guide["available"]) for guide in english
+    ]
+    for guide in italian:
+        assert (guide["name"], guide["description"]) == ITEMS_IT[guide["id"]]
+    assert next(guide["name"] for guide in english if guide["id"] == "coding-standards") == "Coding Standards"
+
+
 def test_token_is_enforced_when_configured(api, monkeypatch):
     monkeypatch.setenv("AGENTFIT_TOKEN", "s3cret")
     assert api.get("/api/health").status_code == 200  # health stays open for the shell's readiness probe
@@ -101,13 +145,14 @@ def test_hardware_endpoint_returns_profile_and_budget(api):
 def test_installed_models_with_fit(api):
     data = api.get("/api/models/installed").json()
     (card,) = data["cards"]
-    assert card["installed"] and card["installed_key"] == "qwen3-14b" and card["fit"]["category"] == "PERFECT"
+    assert card["installed"] and card["installed_key"] == "qwen3-14b" and card["fit"]["category"] == "ACCEPTABLE"
+    assert card["fit"]["context_length"] == 131_072
     assert data["total_bytes"] == INSTALLED.size_bytes
 
 
 @pytest.mark.parametrize(("selection", "window", "prompt_tokens"), [
-    (None, STRATA_CONTEXT, 520_129),
-    ("auto", STRATA_CONTEXT, 520_129),
+    (None, 131_072, 65),
+    ("auto", 131_072, 65),
     (131_072, 131_072, 65),
 ])
 def test_chat_routes_the_legacy_qwen4_key_to_strata_without_lmstudio(api, monkeypatch, selection, window, prompt_tokens):
@@ -145,7 +190,7 @@ def test_chat_routes_the_legacy_qwen4_key_to_strata_without_lmstudio(api, monkey
             break
         time.sleep(0.02)
     chat = api.get(f"/api/chats/{legacy}").json()
-    assert chat["context_length"] == selection
+    assert chat["context_length"] == (window if selection is None else selection)
     turn = chat["turns"][0]
     assert turn["answer"] == "PRONTO"
     initial, measured = [event["payload"] for event in turn["events"] if event["type"] == "node.context"]
@@ -156,9 +201,21 @@ def test_chat_routes_the_legacy_qwen4_key_to_strata_without_lmstudio(api, monkey
     }
     (messages, options), = seen
     assert message in messages[-1]["content"]
-    assert options["max_tokens"] == 16_384
+    assert options["max_tokens"] == 32_768
     assert {tool["function"]["name"] for tool in options["tools"]} >= {"list_dir", "write_file", "read_file"}
     assert options["context_length"] == window and options["auto_context"] is (selection == "auto")
+
+
+def test_strata_refuses_a_context_this_pc_cannot_hold(api, monkeypatch):
+    # The engine allocates its own KV cache: 512K on a 16 GB card is what rebooted Windows
+    # once. The request is refused instead of reaching the worker.
+    native = InstalledModel(model_key=STRATA_KEY, display_name="Compact", max_context_length=STRATA_CONTEXT)
+    monkeypatch.setattr(api.services.strata, "installed", lambda: native)
+    response = api.post("/api/chats", json={
+        "message": "Ciao", "model_key": STRATA_KEY, "context_length": STRATA_CONTEXT,
+    })
+    assert response.status_code == 400
+    assert "limited" in response.json()["detail"]
 
 
 def test_strata_auto_context_uses_the_smallest_tier_that_fits():
@@ -170,6 +227,47 @@ def test_strata_auto_context_uses_the_smallest_tier_that_fits():
     assert choose_context(STRATA_CONTEXT, 262_145, True) == STRATA_CONTEXT
     assert choose_context(STRATA_CONTEXT, 1000, False) == STRATA_CONTEXT
     assert choose_context(STRATA_CONTEXT, 1000, True, current=65_536) == 65_536
+
+
+def test_a_chat_turn_reports_its_speed_time_and_cost(api):
+    """Every prompt is followed by what it spent: average speed, wall time and money."""
+    api.services.runs.runtime = api.services.models_runtime
+    result = api.post("/api/chats", json={"message": "Ciao", "model_key": INSTALLED.model_key})
+    assert result.status_code == 200, result.text
+    ids = result.json()
+    assert wait_for_run(api, ids["run"])["run"]["status"] == "completed"
+    turn = api.get(f"/api/chats/{ids['chat']}").json()["turns"][0]
+    stats = turn["stats"]
+    assert stats["model_key"] == INSTALLED.model_key
+    assert stats["input_tokens"] == 50 and stats["output_tokens"] == 20
+    assert stats["tokens_per_second"] is not None and stats["seconds"] is not None
+    # A local model spends nothing, and that is exact, not an estimate.
+    assert stats["cost_usd"] == 0.0 and stats["cost_estimated"] is False
+
+
+def test_blender_is_offered_to_every_local_model(api, monkeypatch, tmp_path):
+    from agentfit import blender, blender_mcp
+
+    monkeypatch.setattr(api.services.strata, "installed", lambda: None)
+    monkeypatch.setattr(blender, "find_executable", lambda: tmp_path / "blender.exe")
+    api.services.runs.runtime = api.services.models_runtime
+    replies = [tool_call(blender_mcp.EXECUTE, code="import bpy"), {"content": "Saved."}]
+    offered: list[set[str]] = []
+
+    def complete(_model, _messages, *, tools=None, **_options):
+        offered.append({item["function"]["name"] for item in tools or []})
+        message = replies.pop(0) if len(replies) > 1 else replies[0]
+        return {"choices": [{"message": message, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 2}}
+
+    monkeypatch.setattr(api.runtime, "complete", complete)
+    monkeypatch.setattr(blender_mcp, "call", lambda workspace, name, arguments, cancelled, timeout: "Saved Scene.blend.")
+    result = api.post("/api/chats", json={"message": "Build the scene", "model_key": INSTALLED.model_key,
+                                          "workspace": str(tmp_path), "blender": True})
+    assert result.status_code == 200, result.text
+    ids = result.json()
+    assert wait_for_run(api, ids["run"])["run"]["status"] == "completed"
+    assert offered and blender_mcp.EXECUTE in offered[0]
+    assert api.get(f"/api/chats/{ids['chat']}").json()["turns"][0]["answer"] == "Saved."
 
 
 def test_qwen4_writes_in_the_connected_folder_and_can_use_blender(api, monkeypatch, tmp_path):
@@ -518,6 +616,7 @@ def test_api_answers_in_the_language_of_the_request(api):
     assert italian["reference"]["model"] == "Llama-3-8B"
     # The language of one request does not leak into the next.
     assert api.get("/api/quantization").json()["table"][0]["label"] == "Near lossless"
+    api.services.settings.models.default_context_length = 8192
     why = api.get("/api/models/details", params={"repo": MODEL.repo}, headers={"X-WillItRun-Lang": "it"}).json()["card"]["why"]
     assert any("Entra completamente nella tua GPU" in line for line in why)
 

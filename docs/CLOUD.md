@@ -31,6 +31,11 @@ The model gateway hands such a slot out at once: nothing is loaded and no VRAM i
 is the model's own (from the provider's list, or a table), capped by *Most context for a cloud model*
 (200,000 tokens by default), because every token is paid for.
 
+Since 0.4.20 Chat offers the context selector for cloud models too. It starts at
+the configured default of 128K, bounded by the provider's limit and the cloud
+context cap. This choice limits the conversation budget in Will It Run. The
+provider still defines its service's maximum supported window.
+
 ## How each provider is called
 
 | Provider | API | Notes |

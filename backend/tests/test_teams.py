@@ -221,11 +221,10 @@ def three_model_plan(builder: TeamBuilder) -> Any:
     """Force three different models so loading policies have to be planned."""
     workflow, _, _ = build_workflow(TeamRequest(specializations=["coding", "devops", "enterprise_docs"]))
     cat = builder.catalog
-    chosen = {
-        R.REASONING: cat.evaluate(GENERAL, builder.budget, S.SLOT_PROFILES[R.REASONING], quant="Q4_K_M"),
-        R.CODING: cat.evaluate(CODER, builder.budget, S.SLOT_PROFILES[R.CODING], quant="Q5_K_M"),
-        R.WRITING: cat.evaluate(SMALL, builder.budget, S.SLOT_PROFILES[R.WRITING], quant="Q8_0"),
-    }
+    chosen = {}
+    for role, entry, quant in ((R.REASONING, GENERAL, "Q4_K_M"), (R.CODING, CODER, "Q5_K_M"), (R.WRITING, SMALL, "Q8_0")):
+        profile = S.SLOT_PROFILES[role]
+        chosen[role] = cat.evaluate(entry, builder.budget, profile, quant=quant, context_length=max(8192, profile.min_context))
     return workflow, chosen, builder.plan_resources(workflow, chosen)
 
 

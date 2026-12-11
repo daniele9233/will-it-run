@@ -64,9 +64,10 @@ from pydantic import BaseModel, Field
 
 from agentfit.cloud.providers import is_cloud, label_of
 from agentfit.i18n import tr
+from agentfit.inkling import KEY as INKLING_KEY
 from agentfit.lmstudio.models import LoadedInstance
 from agentfit.qwen4_fast import KEY as QWEN4_FAST_KEY
-from agentfit.runtime import ModelRuntime
+from agentfit.runtime import ModelRuntime, RuntimeUnavailable
 from agentfit.strata import KEY as STRATA_KEY
 from agentfit.workflows.dsl import LoadingPolicy, ModelSlot
 
@@ -654,10 +655,15 @@ class ModelManager:
         unload_seconds = time.perf_counter() - started
 
         # Release a resident local engine before measuring VRAM for an LM Studio model.
-        for name in ("strata", "qwen4_fast"):
+        # A native engine that refuses to stop must not take the new chat down with it:
+        # the load is still attempted, and the warning says what happened.
+        for name in ("strata", "qwen4_fast", "inkling"):
             engine = getattr(self.runtime, name, None)
             if engine is not None and getattr(engine, "is_loaded", lambda: False)():
-                engine.unload()
+                try:
+                    engine.unload()
+                except Exception as exc:
+                    self.emit("model.switch", {"phase": "warning", "message": f"Could not stop {name}: {exc}"})
                 self._measure(settle=True)
         # Choose the model (main or wide variant) and the context, from what is free now.
         reading = self._measure()
@@ -837,6 +843,33 @@ class ModelManager:
         )
         return Lease(instance, key, applied, slot_id, wide)
 
+    def _stop_native(self, keep: str) -> None:
+        """Stop the other resident native engine before one starts.
+
+        ``keep`` is the engine name, not its model key.
+        Native engines allocate their own VRAM outside the gateway's fit.
+        Two of them loaded together, or one next to an LM Studio model, overflowed the
+        card and raised a Windows driver watchdog. Only one model lives there at a time.
+        """
+        for name in ("strata", "qwen4_fast", "inkling"):
+            if name == keep:
+                continue
+            engine = getattr(self.runtime, name, None)
+            if engine is not None and getattr(engine, "is_loaded", lambda: False)():
+                try:
+                    engine.unload()
+                except Exception as exc:
+                    self.emit("model.switch", {"phase": "warning", "message": f"Could not stop {name}: {exc}"})
+                self._measure(settle=True)
+
+    def _free_card_for_native(self, incoming: str) -> None:
+        """Unload every LM Studio model before a native engine takes the card."""
+        loaded = self._loaded_now()
+        for key, instance in loaded.items():
+            self._unload_key(key, instance.instance_id, incoming)
+        if loaded:
+            self._measure(settle=True)
+
     def _cloud_lease(self, slot: ModelSlot, slot_id: str) -> Lease:
         """A cloud model: nothing to load and no VRAM to find, only the size of its window."""
         key = slot.model_key
@@ -847,6 +880,8 @@ class ModelManager:
             context = cloud.context_length(key)
         except Exception as exc:
             raise ModelLoadError(f"{label_of(key)}: {exc}") from exc
+        if slot.prefer_requested_context:
+            context = min(context, slot.context_length)
         with self._lock:
             first = key not in self._granted
             self._granted[key] = context
@@ -870,6 +905,23 @@ class ModelManager:
             need = max(need, slot.context_length)
         if is_cloud(slot.model_key):
             return self._cloud_lease(slot, slot_id)
+        if slot.model_key == INKLING_KEY:
+            inkling = getattr(self.runtime, "inkling", None)
+            installed = inkling.installed() if inkling is not None else None
+            if installed is None or installed.max_context_length is None:
+                raise ModelLoadError(tr("The local Inkling 2 Mini files or llama.cpp server are missing."))
+            context = min(slot.context_length, installed.max_context_length)
+            if slot.auto_tune:
+                context = min(context, max(self.options.min_context, _ceil_step(need)))
+            with self._lock:
+                self._stop_native("inkling")
+                self._free_card_for_native(INKLING_KEY)
+                try:
+                    inkling.load(context)
+                except RuntimeUnavailable as exc:
+                    raise ModelLoadError(str(exc)) from exc
+                self._loaded_by_run.add(INKLING_KEY)
+            return Lease(INKLING_KEY, INKLING_KEY, context, slot_id)
         if slot.model_key == QWEN4_FAST_KEY:
             fast = getattr(self.runtime, "qwen4_fast", None)
             installed = fast.installed() if fast is not None else None
@@ -878,6 +930,8 @@ class ModelManager:
             # The HTTP server loads the engine on first call and stays warm between turns.
             context = min(slot.context_length, installed.max_context_length)
             with self._lock:
+                self._stop_native("qwen4_fast")
+                self._free_card_for_native(QWEN4_FAST_KEY)
                 self._loaded_by_run.add(QWEN4_FAST_KEY)
             return Lease(QWEN4_FAST_KEY, QWEN4_FAST_KEY, context, slot_id)
         if slot.model_key == STRATA_KEY:
@@ -888,6 +942,8 @@ class ModelManager:
             # The persistent worker allocates GPU memory on first call and stays warm across rounds.
             context = min(slot.context_length, installed.max_context_length)
             with self._lock:
+                self._stop_native("strata")
+                self._free_card_for_native(STRATA_KEY)
                 self._loaded_by_run.add(STRATA_KEY)
             return Lease(STRATA_KEY, STRATA_KEY, context, slot_id)
         with self._lock:
@@ -909,10 +965,11 @@ class ModelManager:
 
     def _unload(self, model_key: str) -> None:
         with self._lock:
-            if model_key == QWEN4_FAST_KEY:
-                fast = getattr(self.runtime, "qwen4_fast", None)
-                if fast is not None and getattr(fast, "is_loaded", lambda: False)():
-                    fast.unload()
+            engine_name = {QWEN4_FAST_KEY: "qwen4_fast", INKLING_KEY: "inkling"}.get(model_key)
+            if engine_name:
+                engine = getattr(self.runtime, engine_name, None)
+                if engine is not None and engine.is_loaded():
+                    engine.unload()
                 self._granted.pop(model_key, None)
                 self.emit("model.switch", {"phase": "unloaded", "model": model_key})
                 return

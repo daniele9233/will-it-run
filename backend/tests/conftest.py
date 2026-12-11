@@ -30,6 +30,11 @@ def _no_github_cli(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_inkling_host_files(monkeypatch):
+    monkeypatch.setenv("WILLITRUN_INKLING_SERVER", str(Path(_HOME) / "unavailable-llama-server.exe"))
+
+
+@pytest.fixture(autouse=True)
 def _no_kit_downloads(monkeypatch):
     """No test fetches a cloning kit from GitHub or starts npm: a test that wants a kit builds its own store."""
 

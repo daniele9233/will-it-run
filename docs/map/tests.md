@@ -8,7 +8,7 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 |---|---:|---|---|
 | `test_3d_lab.py` | 9 | Additional engines share references/queue and never replace existing gallery models. | api, imagegen |
 | `test_agent_hooks.py` | 15 | The scripts that keep the map and the memory current and stop edits that cannot work (scripts/hooks, .githooks, .claude/settings.json). |  |
-| `test_api.py` | 45 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, brain, core, lmstudio, workflows |
+| `test_api.py` | 50 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, brain, core, lmstudio, locales, workflows |
 | `test_arena_api.py` | 24 | The Arena over HTTP: what a run could ask, the models, a run from start to report, the answers, the files, and the questions the person has to answer… | api, arena, core, lmstudio, workflows |
 | `test_arena_assets.py` | 10 | The pictures and PDFs the suite builds itself: deterministic, readable, and with a truth known exactly. | arena, core |
 | `test_arena_bank.py` | 11 | The question bank, held to account: every question passes its own reference answer, fails its wrong ones, and the packs hold exactly the number of qu… | arena, core |
@@ -40,13 +40,13 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_clone_replica.py` | 38 | The exact copy of a site: HTML to JSX, the project written from a capture, and the three steps of its pipeline. | clone, core, workflows |
 | `test_clone_skills.py` | 30 | The skill store: packs of SKILL.md folders, fetched at a pinned commit and copied into a project for a model to read. | clone, core |
 | `test_clone_study.py` | 8 | A study of a site as a clone entry: how it is listed, run again, read, deleted, and the two routes that start it and give its DNA. | api, clone, core, workflows |
-| `test_cloud.py` | 17 | Cloud models: naming, keys, the two wire formats, the gateway, and the API. Nothing leaves this machine. | cloud, core, workflows |
+| `test_cloud.py` | 18 | Cloud models: naming, keys, the two wire formats, the gateway, and the API. Nothing leaves this machine. | cloud, core, workflows |
 | `test_context_map.py` | 5 | The generated map (docs/map/) and the code it describes: it lists the routes the app really serves, it is the same every time, and it is small enough… | api, core |
 | `test_core.py` | 22 | Database, settings, logging redaction, paths, events and benchmark storage. | benchmark, core, lmstudio |
 | `test_downloads.py` | 31 | Disk safety and the download manager (direct and LM Studio backends). | catalog, core, hardware, lmstudio |
 | `test_fit.py` | 31 |  | core, fit, hardware |
 | `test_followups.py` | 4 | After a session: a question about its work is answered by one model, and the next request goes on where the team worked. | core, workflows |
-| `test_gateway.py` | 37 | The model gateway: several models in one workflow, swapped by measuring VRAM. | core, lmstudio, workflows |
+| `test_gateway.py` | 38 | The model gateway: several models in one workflow, swapped by measuring VRAM. | core, lmstudio, workflows |
 | `test_gguf.py` | 6 | Reading the MTP marker from the header of a GGUF file. | lmstudio |
 | `test_github.py` | 8 | The GitHub account, through a GitHub CLI that is scripted here. | api, core, workflows |
 | `test_hardware.py` | 29 |  | core, hardware |
@@ -61,7 +61,7 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_qwen4_fast.py` | 6 |  | cloud, core |
 | `test_relayvsr.py` | 13 | Native RelayVSR graph, resource gates and publication use fakes, never CUDA or owner data. | api, core, imagegen |
 | `test_strata_blender.py` | 10 | Offline regression tests for persistent Strata worker and Blender MCP tools. | core, lmstudio, workflows |
-| `test_streaming.py` | 9 | The schema a model is held to, and the text it generates as it is generated. | core, lmstudio, workflows |
+| `test_streaming.py` | 10 | The schema a model is held to, and the text it generates as it is generated. | core, lmstudio, workflows |
 | `test_teams.py` | 37 | Team builder, model sharing and the resource optimizer. | catalog, core, hardware, lmstudio, teams, workflows |
 | `test_tool_loop_guards.py` | 15 | What keeps a tool loop moving: a file read twice, rounds of reading without writing, a small budget for a fix, edits instead of rewrites, and trimmin… | core, workflows |
 | `test_trellis.py` | 15 | 3D pipeline and authenticated API, using fakes without WSL, network or GPU. | api, core, imagegen |
@@ -75,4 +75,4 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_video_setup.py` | 11 | Verified, resumable video model setup and graph progress, using HTTP fakes, never GPU or owner data. | core, imagegen |
 | `test_workflows.py` | 77 | Workflow DSL, validator, tools and the LangGraph engine. | core, teams, workflows |
 
-Front-end tests: `lib/arena.test.ts`, `lib/brainGraph.test.ts`, `lib/cloneSite.test.ts`, `lib/dna.test.ts`, `lib/format.test.ts`, `lib/hooks.test.ts`, `lib/i18n.test.ts`, `lib/imageSampling.test.ts`, `lib/imageSave.test.ts`, `lib/imageView.test.ts`, `lib/layout.test.ts`, `lib/liveRun.test.ts`, `lib/masterPrompts.test.ts`, `lib/mirror.test.ts`, `lib/modelFilters.test.ts`, `lib/models.test.ts`, `lib/runSource.test.ts`, `lib/video.test.ts`, `lib/videoSave.test.ts`, `lib/workflow.test.ts`
+Front-end tests: `lib/arena.test.ts`, `lib/brainGraph.test.ts`, `lib/cloneSite.test.ts`, `lib/dna.test.ts`, `lib/format.test.ts`, `lib/hooks.test.ts`, `lib/i18n.test.ts`, `lib/imageSampling.test.ts`, `lib/imageSave.test.ts`, `lib/imageView.test.ts`, `lib/layout.test.ts`, `lib/liveRun.test.ts`, `lib/masterPrompts.test.ts`, `lib/mirror.test.ts`, `lib/modelFilters.test.ts`, `lib/models.test.ts`, `lib/runSource.test.ts`, `lib/toolDisplay.test.ts`, `lib/video.test.ts`, `lib/videoSave.test.ts`, `lib/workflow.test.ts`

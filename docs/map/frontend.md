@@ -20,7 +20,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `pages/Arena.tsx` | 315 | ArenaPage | `/api/arena/compare`, `/api/arena/runs`, `/api/arena/runs/{}`, `/api/arena/runs/{}/resume` | arena.model, arena.progress, arena.run |
 | `pages/Benchmarks.tsx` | 191 | BenchmarksPage | `/api/benchmarks`, `/api/models/installed` | benchmark.progress |
 | `pages/Brain.tsx` | 537 | BrainPage | `/api/brain`, `/api/brain/memories/{}`, `/api/brain/projects/{}`, `/api/brain/projects/{}/memories`, `/api/brain/projects/{}/reindex` |  |
-| `pages/Chat.tsx` | 706 | Turn, useAnswerStream, SessionQuestions, ChatPage | `/api/chats`, `/api/chats/blender`, `/api/chats/models`, `/api/chats/{}`, `/api/chats/{}/blender/open`, `/api/chats/{}/blender/preview/{}` +5 |  |
+| `pages/Chat.tsx` | 767 | Turn, useAnswerStream, SessionQuestions, ChatPage | `/api/chats`, `/api/chats/blender`, `/api/chats/models`, `/api/chats/{}`, `/api/chats/{}/blender/open`, `/api/chats/{}/blender/preview/{}` +5 |  |
 | `pages/clone/ComposePanel.tsx` | 98 | ComposePanel | `/api/clone/{}/compose` |  |
 | `pages/clone/DnaCard.tsx` | 68 | DnaCard |  |  |
 | `pages/clone/FromSite.tsx` | 104 | FromSite | `/api/clone`, `/api/clone/study`, `/api/clone/{}`, `/api/clone/{}/dna` |  |
@@ -36,9 +36,9 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `pages/Home.tsx` | 443 | HomePage | `/api/lmstudio/server/start`, `/api/models/installed`, `/api/readiness`, `/api/storage` | download.update |
 | `pages/Images.tsx` | 1223 | ImagesPage | `/api/images/check`, `/api/images/components/download`, `/api/images/components/{}`, `/api/images/downloads`, `/api/images/engine`, `/api/images/engine/start` +16 | image. |
 | `pages/Logs.tsx` | 79 | LogsPage | `/api/logs` |  |
-| `pages/Models.tsx` | 1068 | ModelsPage | `/api/downloads`, `/api/downloads/plan`, `/api/models/details`, `/api/models/load`, `/api/models/search`, `/api/models/unload` +1 | download.update |
-| `pages/Sessions.tsx` | 1422 | ToolCard, LiveText, LiveBlock, RecalledLine, SavedLine, SwitchLine, ApprovalCard +1 | `/api/models/installed`, `/api/runs`, `/api/runs/{}`, `/api/runs/{}/approvals/{}`, `/api/runs/{}/ask`, `/api/runs/{}/cancel` +4 |  |
-| `pages/Settings.tsx` | 589 | SettingsPage | `/api/brain`, `/api/doctor`, `/api/lmstudio/server/start`, `/api/models/installed` |  |
+| `pages/Models.tsx` | 1074 | ModelsPage | `/api/downloads`, `/api/downloads/plan`, `/api/models/details`, `/api/models/load`, `/api/models/search`, `/api/models/unload` +1 | download.update |
+| `pages/Sessions.tsx` | 1535 | ToolCard, LiveText, LiveBlock, RecalledLine, SavedLine, SwitchLine, ApprovalCard +1 | `/api/models/installed`, `/api/runs`, `/api/runs/{}`, `/api/runs/{}/approvals/{}`, `/api/runs/{}/ask`, `/api/runs/{}/cancel` +4 |  |
+| `pages/Settings.tsx` | 590 | SettingsPage | `/api/brain`, `/api/doctor`, `/api/lmstudio/server/start`, `/api/models/installed` |  |
 | `pages/Teams.tsx` | 697 | TeamsPage | `/api/downloads`, `/api/runs`, `/api/specializations`, `/api/teams`, `/api/teams/plan`, `/api/teams/{}` |  |
 | `pages/ThreeD.tsx` | 196 | ThreeDPage | `/api/3d/gallery`, `/api/3d/gallery/{}`, `/api/3d/gallery/{}/file`, `/api/3d/gallery/{}/restore`, `/api/3d/gallery/{}/save`, `/api/3d/gallery/{}/web` +5 |  |
 | `pages/Videos.tsx` | 298 | VideosPage | `/api/images/engine/restart`, `/api/images/engine/start`, `/api/images/free`, `/api/images/upload`, `/api/videos/collections`, `/api/videos/collections/{}/entries/{}` +7 |  |
@@ -92,7 +92,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `lib/cloneSite.ts` | 439 | KitInfo, CloneSetup, CloneMode, SkillPackInfo, SkillsStatus, picturePacks, InstallJob +37 |  |  |
 | `lib/dialog.ts` | 32 | canBrowseFolders, pickFolder, pickAnyFolder, pickSavePath |  |  |
 | `lib/dna.ts` | 138 | DnaView, paletteSwatches, libsLabel, limitLines, motionFacts, dnaFetchProblem |  |  |
-| `lib/format.ts` | 245 | UNKNOWN, gbFromBytes, gbFromMb, gb, sizeLabel, compactNumber, params +20 |  |  |
+| `lib/format.ts` | 252 | UNKNOWN, gbFromBytes, gbFromMb, gb, sizeLabel, compactNumber, params +21 |  |  |
 | `lib/hooks.ts` | 86 | Loadable, useLoad, useBus, useInterval, useDebounced, errorMessage |  |  |
 | `lib/i18n.ts` | 75 | Lang, LangSetting, LANGUAGES, systemLang, resolveLang, getLang, storeLang +3 |  |  |
 | `lib/imageSampling.ts` | 23 | SamplingModel, samplingFor, samplingChanges |  |  |
@@ -103,10 +103,11 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `lib/masterPrompts.ts` | 111 | PromptGroup, PromptProof, PromptSummary, PromptDetail, GROUPS, filterPrompts, proofLabel +8 |  |  |
 | `lib/mirror.ts` | 112 | MirrorReport, matchLines, motionLines, pixelLines, gapLines, mirrorFailure |  |  |
 | `lib/modelFilters.ts` | 129 | ModelSort, ParamBand, ModelFilters, DEFAULT_MODEL_FILTERS, nominalParamsB, quantizationOptions, parameterSizes +3 |  |  |
-| `lib/models.ts` | 36 | isCloudKey, cloudAsInstalled, providerGap, useModelChoices | `/api/cloud`, `/api/models/installed` |  |
+| `lib/models.ts` | 45 | isCloudKey, DEFAULT_CONTEXT, CONTEXT_WINDOWS, contextWindows, cloudAsInstalled, providerGap, useModelChoices | `/api/cloud`, `/api/models/installed` |  |
 | `lib/runSource.ts` | 174 | RunSource, isGithubUrl, repoName, sourceProblem, sourcePayload, sourceFromEvent, loadSource +18 |  |  |
 | `lib/store.ts` | 160 | PageId, Toast, useApp, applyAppearance, relativeLuminance | `/api/hardware`, `/api/live`, `/api/lmstudio`, `/api/settings` |  |
-| `lib/types.ts` | 1287 | Confidence, FitCategory, Alignment, Placement, GpuInfo, DriveInfo, HardwareProfile +103 |  |  |
+| `lib/toolDisplay.ts` | 174 | DiffKind, DiffLine, ToolFact, LONG_ARGS, toolTitle, toolDetail, toolLineCount +6 |  |  |
+| `lib/types.ts` | 1303 | Confidence, FitCategory, Alignment, Placement, GpuInfo, DriveInfo, HardwareProfile +104 |  |  |
 | `lib/video.ts` | 73 | videoInputLabel, videoInputDescription, videoFrameCount, defaultKeyframeTimes, keyframeTimesProblem, collectionMissingFiles, collectionKeyframeOrigin +4 |  |  |
 | `lib/videoSave.ts` | 30 | saveVideo | `/api/videos/gallery` |  |
 | `lib/workflow.ts` | 86 | emptySlot, modelLabel, agentModelKey, distinctModels, agentsWithoutModel, assignModel |  |  |

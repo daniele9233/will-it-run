@@ -22,6 +22,12 @@ without a selected source uses the Brain of its own workspace, which persists wh
 app closes. Another chat has its own private workspace. Deleting a chat also removes that
 private Brain. A Brain shared by a selected folder or repository follows the project.
 
+Inkling 2 Mini uses this same Brain through the chat workflow. Its selected
+context length controls the history budget, while durable notes remain in the
+project database across app restarts and model changes. The 0.4.20 local smoke
+test created a Blender scene, saved a camera focal-length preference, reopened
+the database and recovered the preference with conversation history omitted.
+
 The **Knowledge graph** can show the project or a specific app session, including a
 chat turn that saved a memory. Session graphs show the memories written by that run and
 the files and topics they link to. The memory detail links directly to the graph of its

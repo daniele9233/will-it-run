@@ -13,6 +13,8 @@ from typing import Any
 
 from agentfit import paths
 from agentfit.ecc_catalog import ITEMS, PROFILES, REVISION
+from agentfit.i18n import current_language
+from agentfit.locales.ecc_it import ITEMS_IT
 
 REPOSITORY = "https://github.com/affaan-m/ECC"
 _ITEMS = {item[0]: item for item in ITEMS}
@@ -35,14 +37,15 @@ def _guides() -> Path:
 
 def catalog() -> dict[str, Any]:
     root = _guides()
-    return {
-        "revision": REVISION, "profiles": PROFILES,
-        "items": [
-            {"id": slug, "kind": kind, "category": category, "name": name, "description": description,
-             "available": relative is not None, "installed": bool(relative and (root / relative).is_file())}
-            for slug, kind, category, name, relative, description in ITEMS
-        ],
-    }
+    translations = ITEMS_IT if current_language() == "it" else {}
+    items = []
+    for slug, kind, category, name, relative, description in ITEMS:
+        name, description = translations.get(slug, (name, description))
+        items.append({
+            "id": slug, "kind": kind, "category": category, "name": name, "description": description,
+            "available": relative is not None, "installed": bool(relative and (root / relative).is_file()),
+        })
+    return {"revision": REVISION, "profiles": PROFILES, "items": items}
 
 
 def _git(folder: Path, *args: str) -> bytes:

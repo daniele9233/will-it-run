@@ -25,6 +25,8 @@ from agentfit.cloud.providers import (
     make_key,
     parse_key,
 )
+from agentfit.inkling import KEY as INKLING_KEY
+from agentfit.inkling import InklingChat
 from agentfit.logging_setup import get_logger, log_event
 from agentfit.qwen4_fast import KEY as QWEN4_FAST_KEY
 from agentfit.qwen4_fast import Qwen4FastChat
@@ -265,11 +267,13 @@ class HybridRuntime:
         *,
         strata: StrataChat | None = None,
         qwen4_fast: Qwen4FastChat | None = None,
+        inkling: InklingChat | None = None,
     ) -> None:
         self.local = local
         self.cloud = cloud
         self.strata = strata
         self.qwen4_fast = qwen4_fast
+        self.inkling = inkling
 
     @property
     def modalities(self) -> Any:
@@ -285,6 +289,8 @@ class HybridRuntime:
             return self.strata.complete(messages, **options)
         if model == QWEN4_FAST_KEY and self.qwen4_fast is not None:
             return self.qwen4_fast.complete(messages, **options)
+        if model == INKLING_KEY and self.inkling is not None:
+            return self.inkling.complete(messages, **options)
         return self.local.complete(model, messages, **options)
 
     def __getattr__(self, name: str) -> Any:

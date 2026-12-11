@@ -21,11 +21,18 @@ from __future__ import annotations
 import contextlib
 import shutil
 import uuid
+from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+
+from pydantic import Field
 
 from agentfit import blender_mcp, ecc, paths
 from agentfit.blender_presets import PRESETS, VISUAL_REVIEW, BlenderPreset
+from agentfit.cloud.pricing import Spend
+from agentfit.cloud.pricing import spend as cloud_spend
+from agentfit.config import DEFAULT_CONTEXT
 from agentfit.db import Database, utcnow
 from agentfit.qwen4_fast import CONTEXT as QWEN4_FAST_CONTEXT
 from agentfit.qwen4_fast import KEY as QWEN4_FAST_KEY
@@ -51,7 +58,7 @@ NAMESPACE = "chat"
 TOOLS = ("list_dir", "read_file", "write_file", "delete_file", "run_python", "run_tests", "git", "powershell")
 # Characters of earlier turns given to the model with a new message. Older turns go first.
 HISTORY_CHARS = 24_000
-ChatContextChoice = Literal["auto", 32_768, 65_536, 131_072, 262_144, 524_288]
+ChatContextChoice = Literal["auto"] | Annotated[int, Field(ge=1024, le=1_048_576)]
 
 PROMPT = """## How you work
 - You are talking with one person. Answer what they ask, in their language, as briefly as the question allows.
@@ -119,15 +126,28 @@ def session_background(record: RunRecord, files: list[str]) -> str:
 def definition(
     model_key: str, context_length: ChatContextChoice | None = None, *,
     blender: bool = False, blender_preset: BlenderPreset | None = None, skill_context: str = "",
+    strata_max_context: int | None = None,
 ) -> WorkflowDef:
     """The one-agent workflow a chat message runs as."""
     strata = model_key == STRATA_KEY
     fast = model_key == QWEN4_FAST_KEY
     fixed = isinstance(context_length, int) or fast
+    # Strata writes its KV cache itself and bypasses the gateway's VRAM fit: keep it at
+    # the window this PC was measured to survive. A larger request is clamped, not sent.
+    strata_context = max(8192, min(STRATA_CONTEXT, strata_max_context or STRATA_CONTEXT))
+    if fast:
+        # 128K by default; a smaller window chosen in the selector is honoured too.
+        context = min(context_length, QWEN4_FAST_CONTEXT) if isinstance(context_length, int) else QWEN4_FAST_CONTEXT
+    elif fixed:
+        context = min(context_length, strata_context) if strata else context_length
+    elif strata:
+        context = strata_context
+    else:
+        context = DEFAULT_CONTEXT
     slot = ModelSlot(
         label="Chat",
         model_key=model_key,
-        context_length=QWEN4_FAST_CONTEXT if fast else context_length if fixed else STRATA_CONTEXT if strata else 8192,
+        context_length=context,
         auto_tune=False if fast else context_length == "auto" or (not strata and not fixed),
         prefer_requested_context=fixed and not strata and not fast,
         loading_policy=LoadingPolicy.KEEP_LOADED if fast else LoadingPolicy.LOAD_ON_DEMAND,
@@ -157,19 +177,62 @@ def _answer(record: RunRecord) -> str:
     return str(final.get("text") or "") if isinstance(final, dict) else ""
 
 
+def _seconds(started_at: str | None, finished_at: str | None) -> float | None:
+    """Wall-clock seconds of a turn, still counting while it is running."""
+    if not started_at:
+        return None
+    try:
+        started = datetime.fromisoformat(started_at)
+        if finished_at:
+            end = datetime.fromisoformat(finished_at)
+        else:
+            end = datetime.now(started.tzinfo)
+    except ValueError:
+        return None
+    return round(max(0.0, (end - started).total_seconds()), 2)
+
+
+def _turn_stats(record: RunRecord, events: list[dict[str, Any]]) -> dict[str, Any]:
+    """What one prompt spent: its model, average speed, time and money."""
+    started = next((event for event in events if event["type"] == "node.started"), None)
+    completed = next((event for event in reversed(events) if event["type"] == "node.completed"), None)
+    model_key = str((started or {}).get("payload", {}).get("model") or "")
+    payload = (completed or {}).get("payload") or {}
+    input_tokens = int(payload.get("input_tokens") or 0) if completed else 0
+    output_tokens = int(payload.get("output_tokens") or 0) if completed else 0
+    cost: Spend = cloud_spend(model_key, input_tokens, output_tokens) if model_key else Spend(None, True)
+    return {
+        "model_key": model_key or None,
+        "input_tokens": input_tokens if completed else None,
+        "output_tokens": output_tokens if completed else None,
+        "seconds": _seconds(record.started_at, record.finished_at),
+        "generation_seconds": payload.get("seconds") if completed else None,
+        "tokens_per_second": payload.get("tokens_per_second") if completed else None,
+        "cost_usd": cost.usd,
+        "cost_estimated": cost.estimated,
+    }
+
+
 class ChatService:
     # Where the chats are kept (key-value namespace, run project prefix, workspace folder prefix).
     namespace = NAMESPACE
 
-    def __init__(self, db: Database, runs: RunManager) -> None:
+    def __init__(self, db: Database, runs: RunManager, *,
+                 strata_max_context: Callable[[], int] | None = None) -> None:
         self.db = db
         self.runs = runs
+        self._strata_max_context = strata_max_context
+
+    def strata_limit(self) -> int:
+        """The largest Strata window this PC is trusted with."""
+        return self._strata_max_context() if self._strata_max_context is not None else STRATA_CONTEXT
 
     def definition(self, model_key: str, entry: dict[str, Any]) -> WorkflowDef:
         """The workflow one message of this conversation runs as."""
         return definition(
             model_key, entry.get("context_length"), blender=bool(entry.get("blender")),
             blender_preset=entry.get("blender_preset"), skill_context=entry.get("skill_context", ""),
+            strata_max_context=self.strata_limit(),
         )
 
     # -- storage ------------------------------------------------------------
@@ -201,8 +264,9 @@ class ChatService:
         entry = self._entry(chat_id)
         turns = []
         for record in self._runs(chat_id):
+            raw = self.runs.events(record.id)
             events = [
-                e for e in self.runs.events(record.id)
+                e for e in raw
                 if e["type"] in ("tool.call", "node.retry", "node.failed", "node.context", "memory.recalled", "memory.saved",
                                  "blender.preview")
                 or (e["type"] == "model.switch" and e["payload"].get("phase") in ("ready", "failed", "spilling") and not e["payload"].get("already_loaded"))
@@ -210,6 +274,7 @@ class ChatService:
             turns.append({
                 "id": record.id, "message": record.task, "status": record.status, "error": record.error, "answer": _answer(record),
                 "started_at": record.started_at, "finished_at": record.finished_at, "events": events,
+                "stats": _turn_stats(record, raw),
                 "pending_approvals": [a.model_dump() for a in record.pending_approvals], "queued": record.queued,
             })
         has_scene = False
@@ -323,7 +388,11 @@ class ChatService:
         selected = entry.get("ecc_ids", []) if ecc_ids is None else list(dict.fromkeys(ecc_ids))
         skill_context, skills_root = ecc.chat_context(selected, message)
         roots = [*(read_roots or []), *([skills_root] if skills_root else [])]
-        context = "\n\n".join(part for part in (background, self.history(chat_id, current_message=message)) if part) or None
+        # Budget about half of a fixed window for past turns, leaving room for the
+        # new request, project memory, tool output and the model's answer.
+        history_limit = context_length * 2 if isinstance(context_length, int) else HISTORY_CHARS
+        history = self.history(chat_id, limit=history_limit, current_message=message)
+        context = "\n\n".join(part for part in (background, history) if part) or None
         place = workspace or self.workspace(chat_id)
         record = self.runs.start(
             self.definition(model_key, {**entry, "context_length": context_length, "blender": blender,

@@ -1041,3 +1041,78 @@ sized for `max(pf_chunk, max_verify_T)`. Decode is measured at 187 tok/s on
 prose, 329 on code and 396 on JSON; prefill is about 850–1,010 tok/s. The
 README's full-prefill speed needs an upstream kernel fix, not a configuration
 change.
+
+## 2026-12-08 - Chat at 128K, Blender for every local model, spend per prompt
+
+A chat now opens at **128K** tokens (`chat.DEFAULT_CONTEXT`) instead of 8K, automatic or 512K for
+Strata. The selector still offers 16K to 512K when the model and this PC allow them. Strata's
+advertised maximum is capped by `strata.safe_context()` from the usable VRAM: 128K up to 18 GB,
+256K up to 28 GB, 512K above. On a 16 GB RTX 4080 SUPER a 512K Strata turn filled the driver's
+shared memory and raised a Windows LiveKernelEvent 141 / bugcheck 9F; the PC rebooted and the run
+was left "Interrupted when Will It Run closed." A larger request is clamped in `chat.definition`
+and rejected by the API with a reason. The gateway also catches a native engine that refuses to
+stop, so a chat with another model cannot be taken down by the previous engine.
+
+Blender MCP is offered to **every local model**, not only Qwen4 Strata: the server no longer
+rejects `blender: true` for other keys. The per-pass visual review (`blender_preset`) still needs
+Qwen4 Vision, because it feeds rendered previews back to the model.
+
+`ChatService.get()` returns a `stats` object per turn: model key, input/output tokens, wall time,
+generation seconds, average tokens per second and the cost. Local models report exactly `$0.00`;
+cloud models report an estimate from `cloud/pricing.py` and the interface marks it with `≈`. The
+context panel shows the current/last tokens per second in red, and every turn ends with average
+speed, time taken and money spent.
+
+Tool calls are shown the way a coding agent shows them: a short title (`Write file`, `Run Python`),
+the path or command, and the line count, never the raw arguments. `write_file`/`edit_file` open a
+diff; a script and the changes sit behind "Show changes"/"Show the script". The same applies to
+the approval card, which no longer prints a file's whole text as JSON. The PROMPT still asks the
+model not to narrate tool names or paste file contents into the reply.
+
+## 2026-12-08 - Qwen4 Fast at 128K and one native engine at a time
+
+`qwen4_fast` now advertises and uses **128K** (`CONTEXT = 131072`), with the selector offering
+32K, 64K and 128K (Qwen4 Fast, Strata) or whatever the model supports. On the 16 GB RTX 4080
+SUPER the engine keeps 93.7% of the experts in VRAM and 0.71 GB in pinned RAM, uses 15.79/15.99
+GiB and leaves 0.20 GiB free; a probe generated a correct answer at `max_seq=131072`. A smaller
+window chosen for a turn is honoured: the engine is restarted only when the running window is
+smaller than the new request.
+
+The native engine binary has to be rebuilt after `qwen4-fast-sm89-prefill.patch`: the 15:28 build
+still had `pf_chunk=512` and `k_moe_gu_silu_q8_pf` crashed with an illegal memory access on a
+long prefill, which Windows reported as a driver watchdog / Kernel-Power 41 reboot. The rebuilt
+binary prints `pf_chunk=16`; the same long prompt now completes.
+
+The gateway also keeps **one model on the card**. Before `strata` or `qwen4_fast` starts, every
+LM Studio model and the other native engine are unloaded (`ModelManager._stop_native` and
+`_free_card_for_native`). Previously these two branches bypassed `_swap`, so a chat with another
+local model could load a second 11-25 GB engine beside the first one: that was the reboot when a
+chat was stopped and another model was asked. A stopped Strata turn also left the model reasoning
+for 16K tokens without an answer; at 128K Strata now gets up to 32K output tokens.
+
+Live speed for a turn that only calls tools: Qwen4 Fast used to stream no text and report
+"Non misurato" while it produced tool-call JSON. The engine now reports those chunks as token
+counts (`LiveText` kind `tokens`), Strata sends an empty delta per tool-call token, and the
+interface falls back to chunks since the first event when the runtime leaves the speed empty.
+A script tool now shows its line count and the first line that says what it does (imports are
+skipped), and identical repeated calls collapse into one card with "× N" instead of twelve
+identical "Esegui Python" rows.
+
+## 2026-12-11 - Native Inkling 2 Mini and per-model chat context
+
+Inkling 2 Mini IQ3_S appears in Chat when the complete local GGUF and compatible
+`llama-server.exe` are present. The optional BF16 projector enables image attachments
+and visual Blender review. The engine uses the existing chat workflow for project
+memory, tool approvals and Blender MCP. The gateway stops other GPU models before
+starting Inkling and reuses the process while its context is unchanged.
+
+`WILLITRUN_INKLING_SERVER` and `WILLITRUN_INKLING_MODEL_DIR` allow moving the
+engine and weights independently. The integration also finds the tested local
+paths from the Blender trials without another download.
+
+Model Settings starts at 128K. The old 8K default migrates on read and an explicit
+choice made after migration is preserved. Chat allows a context override for each
+model, bounded by the reported model or provider limit. With cloud models this is
+an input budget applied by the app. A local engine may grant a smaller window based
+on available memory. ECC's Italian catalog localizes the picker while guide IDs
+and the files used by the agent follow their pinned upstream revision.

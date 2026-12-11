@@ -8,10 +8,10 @@ import { RunComposer } from "../components/RunComposer";
 import { Button, EmptyState, IconButton, Note, Select, SkeletonRows, StatusDot, cx } from "../components/ui";
 import { api, mediaBlob } from "../lib/api";
 import { attachmentKind, encodeAttachment, MEDIA_ACCEPT, validAttachment } from "../lib/chatMedia";
-import { retryText, timeAgo } from "../lib/format";
+import { contextLabel, duration, money, retryText, timeAgo, tps } from "../lib/format";
 import { errorMessage, useBus, useInterval, useLoad } from "../lib/hooks";
 import { t } from "../lib/i18n";
-import { isCloudKey, useModelChoices } from "../lib/models";
+import { contextWindows, DEFAULT_CONTEXT, isCloudKey, useModelChoices } from "../lib/models";
 import { repoName, sourceFromEvent, sourcePayload, type ApprovalMode, type RunSource } from "../lib/runSource";
 import { useApp } from "../lib/store";
 import type { BlenderPreset, ChatBlenderStatus, ChatDetail, ChatInfo, ChatTurn, CloudProvider, InstalledModel, PendingApproval, RunEvent } from "../lib/types";
@@ -19,8 +19,8 @@ import { ApprovalCard, RecalledLine, SavedLine, SwitchLine, ToolCard, type LiveT
 
 const TERMINAL = new Set(["completed", "failed", "rejected", "cancelled", "retry_limit", "no_route", "blocked"]);
 const MODEL_KEY = "agentfit.chat.model";
-const CONTEXT_WINDOWS = [32768, 65536, 131072, 262144, 524288];
 const STRATA_KEY = "qwen4-35b-a3b-strata";
+const INKLING_KEY = "inkling-2-mini-iq3-s";
 const tokenFormat = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 const percentFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const fullTokenFormat = new Intl.NumberFormat();
@@ -41,13 +41,23 @@ function sizeLabel(model: InstalledModel): string {
 type TurnItemKind = "tool" | "retry" | "switch" | "failed" | "recalled" | "saved";
 
 /** The tool calls of a turn, each with its running and finished event, plus the lines between them. */
-function turnItems(events: RunEvent[]): { key: string; kind: TurnItemKind; events: RunEvent[] }[] {
-  const items: { key: string; kind: TurnItemKind; events: RunEvent[] }[] = [];
+function turnItems(events: RunEvent[]): { key: string; kind: TurnItemKind; events: RunEvent[]; repeat?: number; pendingRepeat?: boolean }[] {
+  const items: { key: string; kind: TurnItemKind; events: RunEvent[]; repeat?: number; pendingRepeat?: boolean }[] = [];
   for (const event of events) {
     if (event.type === "tool.call") {
       const last = items[items.length - 1];
-      if (last && last.kind === "tool" && last.events[0]?.payload.tool === event.payload.tool && last.events[last.events.length - 1]?.payload.status === "running") {
+      const sameTool = last && last.kind === "tool" && last.events[0]?.payload.tool === event.payload.tool;
+      const running = last?.events[last.events.length - 1]?.payload.status === "running";
+      const sameArguments = last && sameTool
+        && JSON.stringify(last.events[0]?.payload.arguments ?? {}) === JSON.stringify(event.payload.arguments ?? {});
+      if (last && sameTool && running) {
         last.events.push(event);
+      } else if (last && sameArguments && event.payload.status === "running") {
+        // The same call again: one card with a count, not twelve identical "Run Python" rows.
+        last.repeat = (last.repeat ?? 1) + 1;
+        last.pendingRepeat = true;
+      } else if (last?.pendingRepeat && sameArguments) {
+        last.pendingRepeat = false;  // the success of the call just counted
       } else {
         items.push({ key: `t${event.seq}`, kind: "tool", events: [event] });
       }
@@ -104,6 +114,30 @@ function BlenderTurnPreview({ chatId, turn }: { chatId: string; turn: ChatTurn }
   );
 }
 
+/** One prompt's numbers: average speed, time taken and money spent. */
+function TurnStats({ turn, stream }: { turn: ChatTurn; stream?: LiveText }) {
+  const working = !TERMINAL.has(turn.status);
+  const stats = turn.stats;
+  const live = turn.started_at ? (Date.now() - Date.parse(turn.started_at)) / 1000 : Number.NaN;
+  const elapsed = turn.finished_at ? stats?.seconds : Number.isFinite(live) ? Math.max(0, live) : null;
+  const speed = working ? stream?.tokensPerSecond ?? stats?.tokens_per_second : stats?.tokens_per_second;
+  if (!working && !stats && !turn.finished_at) return null;
+  const cost = stats?.cost_usd;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs tabular-nums text-ink-3">
+      <span className="text-bad" title={t("Average tokens per second generated for this prompt.")}>
+        {speed != null ? tps(speed) : t("Not measured")}
+      </span>
+      <span title={t("Wall-clock time from the message to the answer.")}>{t("Time {time}", { time: elapsed != null ? duration(elapsed) : t("Not measured") })}</span>
+      <span title={stats?.cost_estimated
+        ? t("Estimated from the provider's published price per million tokens. The provider's bill is the source of truth.")
+        : t("Local models run on this PC: nothing is paid.")}>
+        {cost == null ? t("Cost unknown") : t("Cost {amount}", { amount: `${stats?.cost_estimated ? "≈ " : ""}${money(cost)}` })}
+      </span>
+    </div>
+  );
+}
+
 export function Turn({
   turn, stream, onDecide, chatId,
 }: {
@@ -119,16 +153,12 @@ export function Turn({
     <div className="grid gap-3">
       <div className="selectable max-w-[82%] justify-self-end rounded-2xl bg-raised px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">{turn.message}</div>
       <div className="grid min-w-0 gap-2">
-        {turn.answer && !working && <Markdown text={turn.answer} />}
-        {writing && <Markdown text={stream.content} />}
         {items.length > 0 && (
-          <details className="text-xs text-ink-3">
-            <summary className="w-fit cursor-pointer py-1 hover:text-ink">{t("Activity details")}</summary>
-            <ol className="mt-1 grid gap-2">
+          <ol className="grid gap-1.5" aria-label={t("What the model did")}>
             {items.map((item) =>
               item.kind === "tool" ? (
                 <li key={item.key}>
-                  <ToolCard events={item.events} />
+                  <ToolCard events={item.events} repeat={item.repeat} />
                 </li>
               ) : item.kind === "switch" ? (
                 <SwitchLine key={item.key} event={item.events[0] as RunEvent} />
@@ -144,9 +174,10 @@ export function Turn({
                 </li>
               ),
             )}
-            </ol>
-          </details>
+          </ol>
         )}
+        {turn.answer && !working && <Markdown text={turn.answer} />}
+        {writing && <Markdown text={stream.content} />}
         {chatId && <BlenderTurnPreview chatId={chatId} turn={turn} />}
         {turn.pending_approvals.length > 0 && (
           <ol>
@@ -163,6 +194,7 @@ export function Turn({
         )}
         {turn.status === "cancelled" && <div className="text-xs text-ink-3">{t("Stopped by you.")}</div>}
         {turn.status === "failed" && <Note tone="bad">{turn.error ?? t("The model gave no answer.")}</Note>}
+        <TurnStats turn={turn} stream={stream} />
       </div>
     </div>
   );
@@ -174,12 +206,19 @@ export function Turn({
  */
 export function useAnswerStream(workingId: string | null, onEvent: (type: string) => void): LiveText | null {
   const [stream, setStream] = useState<LiveText | null>(null);
+  const startedAt = useRef<number | null>(null);
   // A new turn starts from nothing.
-  useEffect(() => setStream(null), [workingId]);
+  useEffect(() => {
+    setStream(null);
+    startedAt.current = null;
+  }, [workingId]);
   useBus(workingId ? `run.${workingId}` : "run.none", (event) => {
     const data = event.data as { type?: string; payload?: Record<string, unknown> };
     if (data.type !== "node.stream") {
-      if (data.type === "node.context" && data.payload?.estimated === true) setStream(null);
+      if (data.type === "node.context" && data.payload?.estimated === true) {
+        setStream(null);
+        startedAt.current = null;
+      }
       onEvent(data.type ?? "");
       return;
     }
@@ -188,27 +227,43 @@ export function useAnswerStream(workingId: string | null, onEvent: (type: string
       const current = before ?? { reasoning: "", content: "", tokens: 0, tokensPerSecond: null };
       // A count that went back means the model started a new call: its text starts again.
       const fresh = typeof p.tokens === "number" && p.tokens < current.tokens;
+      if (fresh || startedAt.current === null) startedAt.current = Date.now();
+      const tokens = typeof p.tokens === "number" ? p.tokens : current.tokens;
+      // A tool-only turn can come in a handful of chunks: the runtime leaves the speed
+      // empty, but the person still wants to see it move. Fall back to the chunks seen
+      // since the first one, with a half-second floor so the first event is not infinite.
+      const measured = typeof p.tokens_per_second === "number"
+        ? p.tokens_per_second
+        : tokens > 0 && startedAt.current !== null
+          ? tokens / Math.max(0.5, (Date.now() - startedAt.current) / 1000)
+          : null;
       return {
         reasoning: ((fresh ? "" : current.reasoning) + String(p.reasoning ?? "")).slice(-12000),
         content: ((fresh ? "" : current.content) + String(p.content ?? "")).slice(-40000),
-        tokens: typeof p.tokens === "number" ? p.tokens : current.tokens,
-        tokensPerSecond: typeof p.tokens_per_second === "number" ? p.tokens_per_second : current.tokensPerSecond,
+        tokens,
+        tokensPerSecond: measured ?? current.tokensPerSecond,
       };
     });
   });
   return stream;
 }
 
-function ChatContext({ model, turn, running, liveTokens, draft }: {
-  model: InstalledModel; turn?: ChatTurn; running: boolean; liveTokens: number; draft: string;
+function ChatContext({ model, turn, running, liveTokens, liveTokensPerSecond, draft }: {
+  model: InstalledModel; turn?: ChatTurn; running: boolean; liveTokens: number; liveTokensPerSecond: number | null; draft: string;
 }) {
   const snapshot = turn?.events.findLast((event) => event.type === "node.context" && event.payload.model_key === model.model_key)?.payload;
   const granted = typeof snapshot?.context_length === "number" && snapshot.context_length > 0
     ? snapshot.context_length
     : model.loaded_instances?.find((instance) => (instance.context_length ?? 0) > 0)?.context_length;
-  const limit = granted ?? model.max_context_length;
+  // A turn from before a model's window was capped can carry a larger figure: the panel
+  // shows what the next message can use, never more than the model is offered now.
+  const limit = granted != null && model.max_context_length
+    ? Math.min(granted, model.max_context_length)
+    : granted ?? model.max_context_length;
   const input = typeof snapshot?.input_tokens === "number" ? snapshot.input_tokens : null;
   const output = typeof snapshot?.output_tokens === "number" ? snapshot.output_tokens : running ? liveTokens : null;
+  const tuned = turn?.stats?.model_key === model.model_key ? turn.stats : undefined;
+  const speed = running ? liveTokensPerSecond ?? tuned?.tokens_per_second ?? null : tuned?.tokens_per_second ?? null;
   const used = input === null ? null : input + (output ?? 0);
   const ratio = limit && used !== null ? used / limit : null;
   const fill = ratio === null ? 0 : Math.min(ratio * 100, 100);
@@ -226,6 +281,7 @@ function ChatContext({ model, turn, running, liveTokens, draft }: {
           {used !== null ? <>{estimated && "≈ "}{amount(used)} / </> : null}
           {limit ? amount(limit) : t("Context limit unavailable")}
           {ratio !== null && <> · {percentFormat.format(ratio)}</>}
+          {speed != null && <span className="ml-2 font-semibold text-bad">{tps(speed)}</span>}
         </span>
         {ratio !== null && (
           <span
@@ -249,6 +305,8 @@ function ChatContext({ model, turn, running, liveTokens, draft }: {
             </> : null}
           </>
         )}
+        <dt>{t("Tokens per second")}</dt>
+        <dd className="font-mono font-semibold tabular-nums text-bad">{speed != null ? tps(speed) : t("Not measured")}</dd>
         {draftTokens > 0 && <>
           <dt>{t("Draft tokens (estimated)")}</dt><dd className="font-mono tabular-nums">≈ {amount(draftTokens)}</dd>
         </>}
@@ -269,7 +327,9 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState(rememberedModel);
-  const [contextOverride, setContextOverride] = useState<{ modelKey: string; value: "auto" | number } | null>(null);
+  const [contextOverrides, setContextOverrides] = useState<Record<string, "auto" | number>>({});
+  const preferredContext = useApp((s) => s.settings?.models.default_context_length ?? DEFAULT_CONTEXT);
+  const cloudContext = useApp((s) => s.settings?.cloud.max_context ?? 200_000);
   const [blenderOverride, setBlenderOverride] = useState<boolean | null>(null);
   const [presetOverride, setPresetOverride] = useState<BlenderPreset | "" | null>(null);
   const [images, setImages] = useState<File[]>([]);
@@ -309,19 +369,19 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
   // The model of this chat, else the one used last, else the first one there is.
   const chosen = models.find((m) => m.model_key === model) ?? models.find((m) => m.model_key === chat?.model_key) ?? models[0] ?? null;
   const localModel = chosen && !isCloudKey(chosen.model_key) ? chosen : null;
-  const strata = localModel?.model_key === STRATA_KEY;
-  const acceptsImages = strata && localModel.vision;
+  const acceptsImages = localModel?.vision === true && (localModel.model_key === STRATA_KEY || localModel.model_key === INKLING_KEY);
   const eccSelection = eccOverride ?? chat?.ecc_ids ?? [];
-  const blenderAvailable = strata && blenderStatus.data?.available === true;
+  // Blender is offered for every local model: the MCP tools are the same, whatever runs them.
+  const blenderAvailable = localModel !== null && blenderStatus.data?.available === true;
   const blenderEnabled = blenderAvailable && (blenderOverride ?? chat?.blender ?? true);
   const blenderPreset = blenderEnabled && acceptsImages ? (presetOverride ?? chat?.blender_preset ?? "") : "";
-  const windows = CONTEXT_WINDOWS.filter((size) => !localModel?.max_context_length || size <= localModel.max_context_length);
-  const savedChoice = contextOverride?.modelKey === localModel?.model_key
-    ? contextOverride?.value
-    : chat?.model_key === localModel?.model_key ? chat?.context_length : undefined;
-  const defaultChoice = strata && !blenderPreset ? 524288 : "auto";
-  const contextChoice = savedChoice === "auto" || (typeof savedChoice === "number" && windows.includes(savedChoice))
+  const limit = chosen && !localModel ? Math.min(chosen.max_context_length ?? cloudContext, cloudContext) : chosen?.max_context_length;
+  const defaultChoice = limit ? Math.min(preferredContext, limit) : preferredContext;
+  const savedChoice = (chosen ? contextOverrides[chosen.model_key] : undefined)
+    ?? (chat?.model_key === chosen?.model_key ? chat?.context_length : undefined);
+  const contextChoice = savedChoice === "auto" || (typeof savedChoice === "number" && (!limit || savedChoice <= limit))
     ? savedChoice : defaultChoice;
+  const windows = contextWindows(limit, typeof contextChoice === "number" ? contextChoice : defaultChoice);
   useEffect(() => {
     if (chat?.model_key && models.some((m) => m.model_key === chat.model_key)) setModel(chat.model_key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -367,7 +427,7 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
         message, model_key: chosen.model_key, approval, queue: working !== null, blender: blenderEnabled, ...sourcePayload(source),
         ecc_ids: eccSelection,
         ...(blenderPreset ? { blender_preset: blenderPreset } : {}),
-        ...(localModel ? { context_length: contextChoice } : {}),
+        context_length: contextChoice,
         ...(attachments.length ? { images: attachments, attachment_labels: images.map((file) =>
           attachmentKind(file) === "video" ? `Video frames, in chronological order: ${file.name}` : `Photo: ${file.name}`) } : {}),
       });
@@ -426,19 +486,19 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
           <Select id="chat-model" value={chosen?.model_key ?? ""} onChange={(event) => pickModel(event.target.value)} className="h-8 max-w-[340px] text-xs" disabled={models.length === 0}>
             <ModelOptions models={models} providers={providers} label={sizeLabel} />
           </Select>
-          {localModel && (
+          {chosen && (
             <label className="flex items-center gap-2 text-xs text-ink-3">
               {t("Context window")}
               <Select value={contextChoice} title={t("Applies to the next message.")} className="h-8 text-xs" onChange={(event) => {
                 const value = event.target.value;
-                setContextOverride({ modelKey: localModel.model_key, value: value === "auto" ? "auto" : Number(value) });
+                setContextOverrides((current) => ({ ...current, [chosen.model_key]: value === "auto" ? "auto" : Number(value) }));
               }}>
                 <option value="auto">{t("Automatic")}</option>
-                {windows.map((size) => <option key={size} value={size}>{size / 1024}K</option>)}
+                {windows.map((size) => <option key={size} value={size}>{contextLabel(size)}</option>)}
               </Select>
             </label>
           )}
-          {strata && (
+          {localModel && (
             <Button size="sm" variant="ghost" aria-pressed={blenderEnabled} disabled={!blenderAvailable}
               icon={<Box size={13} aria-hidden />}
               title={blenderAvailable
@@ -457,7 +517,7 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
               <Select value={blenderPreset} disabled={!acceptsImages} className="h-8 text-xs" onChange={(event) => {
                 const next = event.target.value;
                 setPresetOverride(next === "archviz" || next === "drovex" ? next : "");
-              }} title={acceptsImages ? t("Preview and revise with Qwen4 Vision") : t("The local Strata image reader is unavailable.")}>
+              }} title={acceptsImages ? t("Preview and revise with the selected model") : t("Choose Qwen4 Compact or Inkling 2 Mini with vision to use images.")}>
                 <option value="">{t("Standard")}</option>
                 <option value="archviz">{t("Blender Skills · Archviz")}</option>
                 <option value="drovex">{t("Drovex Technique")}</option>
@@ -517,7 +577,7 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
           if (!event.dataTransfer.files.length) return;
           event.preventDefault();
           setDragging(false);
-          if (!acceptsImages) toast({ tone: "info", title: t("Choose Qwen4 Compact with vision to attach photos and videos.") });
+          if (!acceptsImages) toast({ tone: "info", title: t("Choose Qwen4 Compact or Inkling 2 Mini with vision to attach photos and videos.") });
           else attachImages(Array.from(event.dataTransfer.files));
         }}>
         <RunComposer
@@ -533,7 +593,8 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
           clearOnSend
           abovePrompt={chosen ? (draft) => (
             <>
-              <ChatContext model={chosen} turn={working ?? turns.at(-1)} running={working !== null} liveTokens={written} draft={draft} />
+              <ChatContext model={chosen} turn={working ?? turns.at(-1)} running={working !== null} liveTokens={written}
+                liveTokensPerSecond={stream?.tokensPerSecond ?? null} draft={draft} />
               <Button size="sm" variant="ghost" className="mb-2" disabled={busy} onClick={() => setEccOpen(true)}>
                 {eccSelection.length ? t("ECC skills ({n})", { n: eccSelection.length }) : t("ECC skills")}
               </Button>

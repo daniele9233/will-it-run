@@ -650,6 +650,21 @@ export interface RunRecord {
   queued?: string | null;
 }
 
+/** What one prompt spent: its model, average speed, time and money. */
+export interface ChatTurnStats {
+  model_key: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  /** Wall-clock seconds, still counting while the turn runs. */
+  seconds: number | null;
+  /** Seconds spent inside model calls, without tool time. */
+  generation_seconds: number | null;
+  tokens_per_second: number | null;
+  /** 0 for a local model, an estimate for a cloud one, null when its price is unknown. */
+  cost_usd: number | null;
+  cost_estimated: boolean;
+}
+
 /** One message of a chat and what the model did to answer it. A turn is a run. */
 export interface ChatTurn {
   id: string;
@@ -660,6 +675,7 @@ export interface ChatTurn {
   started_at: string;
   finished_at: string | null;
   events: RunEvent[];
+  stats?: ChatTurnStats;
   pending_approvals: PendingApproval[];
   /** The message written while this one was being answered. */
   queued: string | null;

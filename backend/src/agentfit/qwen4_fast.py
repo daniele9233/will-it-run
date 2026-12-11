@@ -35,8 +35,10 @@ from agentfit.lmstudio.models import InstalledModel
 from agentfit.runtime import RuntimeUnavailable
 
 KEY = "qwen4-35b-a3b-fast"
-LABEL = "Qwen4 35B-A3B Fast - qwen4_fast - 16K"
-CONTEXT = 16_384
+LABEL = "Qwen4 35B-A3B Fast - qwen4_fast - 128K"
+# 128K fits by keeping 93.7% of the experts in VRAM and 0.7 GB in pinned RAM, with
+# the patched prefill (pf_chunk=16). A longer window would push too many experts out.
+CONTEXT = 131_072
 MODEL_ID = "qwen4-35b-a3b"
 DEFAULT_ROOT = "D:/Models/qwen4_fast"
 MODEL_BYTES = 15_040_642_368
@@ -45,6 +47,17 @@ DFLASH_BYTES = 421_546_496
 START_SECONDS = 300.0
 DEFAULT_IDLE_SECONDS = 600.0
 SHUTDOWN_WAIT_SECONDS = 15.0
+
+
+def is_native_weights(model: InstalledModel) -> bool:
+    """Whether an LM Studio entry is this engine's own split file.
+
+    LM Studio indexes ``models/iq3_xxs/Qwen4-35B-A3B-ngram-IQ4_NL.gguf`` as a model,
+    but it is the second split of a file only the native engine can open: choosing it
+    in Chat fails with "illegal split file idx". The engine's own entry replaces it.
+    """
+    name = f"{model.filename or ''} {model.relative_path or ''}".casefold()
+    return "qwen4-35b-a3b-ngram" in name
 
 
 def _root() -> Path:
@@ -95,6 +108,8 @@ class Qwen4FastChat:
         self._state: Path | None = None
         self._log_path: Path | None = None
         self._log_handle: Any = None
+        # The --max-seq the running engine was started with, or None when stopped.
+        self._max_seq: int | None = None
         self._idle_seconds = idle_seconds
         self._idle_timer: threading.Timer | None = None
         atexit.register(_close_weak, weakref.ref(self))
@@ -204,6 +219,7 @@ class Qwen4FastChat:
         self._state = None
         self._log_path = None
         self._log_handle = None
+        self._max_seq = None
         if client is not None:
             with contextlib.suppress(OSError):
                 client.close()
@@ -244,11 +260,16 @@ class Qwen4FastChat:
             finally:
                 self._gpu.release()
 
-    def _start(self) -> None:
+    def _start(self, context: int = CONTEXT) -> None:
+        window = max(4096, min(int(context or CONTEXT), CONTEXT))
         with self._lock:
             if self._proc is not None and self._proc.poll() is None:
-                return
-            self._stop_locked()
+                if (self._max_seq or 0) >= window:
+                    return
+                # A smaller engine cannot grow into the new window: reload it once.
+                self._stop_locked()
+            else:
+                self._stop_locked()
             files = self._files()
             if files is None:
                 raise RuntimeUnavailable(tr("The local qwen4_fast files are missing."))
@@ -269,7 +290,7 @@ class Qwen4FastChat:
                 "--kv",
                 "int8",
                 "--max-seq",
-                str(CONTEXT),
+                str(window),
                 "--host",
                 "127.0.0.1",
                 "--port",
@@ -300,6 +321,7 @@ class Qwen4FastChat:
                 raise RuntimeUnavailable(str(exc)) from exc
             self._proc = proc
             self._port = port
+            self._max_seq = window
             self._state = state
             self._log_path = log_path
             self._log_handle = log_handle
@@ -331,9 +353,10 @@ class Qwen4FastChat:
                     raise RuntimeUnavailable(detail or tr("qwen4_fast did not finish starting in time."))
                 time.sleep(0.5)
 
-    def _ensure_started(self) -> None:
-        if self._proc is None or self._proc.poll() is not None:
-            self._start()
+    def _ensure_started(self, context: int = CONTEXT) -> None:
+        if (self._proc is None or self._proc.poll() is not None
+                or (self._max_seq is not None and self._max_seq < context)):
+            self._start(context)
 
     # -- requests ----------------------------------------------------------
     def complete(
@@ -363,7 +386,7 @@ class Qwen4FastChat:
         try:
             if check_cancelled:
                 check_cancelled()
-            self._ensure_started()
+            self._ensure_started(context_length)
             assert self._client is not None and self._port is not None
             payload: dict[str, Any] = {
                 "model": MODEL_ID,
@@ -455,6 +478,10 @@ class Qwen4FastChat:
                         content.append(piece)
                         on_delta("content", piece)
                     for call in delta.get("tool_calls") or []:
+                        # A turn that only calls tools has no text to show, but it is still
+                        # generating: a token count keeps live tok/s moving in Chat.
+                        if first is None:
+                            first = time.perf_counter()
                         index = int(call.get("index") or 0)
                         slot = calls.setdefault(
                             index,
@@ -467,7 +494,9 @@ class Qwen4FastChat:
                         if function.get("name"):
                             slot["function"]["name"] = str(function["name"])
                         if function.get("arguments"):
-                            slot["function"]["arguments"] += str(function["arguments"])
+                            piece = str(function["arguments"])
+                            slot["function"]["arguments"] += piece
+                            on_delta("tokens", str(max(1, len(piece) // 4)))
                     if choice.get("finish_reason"):
                         finish_reason = str(choice["finish_reason"])
         except BaseException:

@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 
 from agentfit import paths
 
+DEFAULT_CONTEXT = 131_072
+
 
 class AlignmentPreference(str, Enum):
     ANY = "any"
@@ -58,7 +60,9 @@ class StorageSettings(BaseModel):
 
 class ModelSettings(BaseModel):
     alignment_preference: AlignmentPreference = AlignmentPreference.ANY
-    default_context_length: int = 8192
+    # Initial window in Chat and reference size for model compatibility estimates.
+    default_context_length: int = DEFAULT_CONTEXT
+    context_default_revision: int = 1
     huggingface_enabled: bool = True
     catalog_cache_hours: int = 24
 
@@ -190,6 +194,11 @@ def load_settings() -> Settings:
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (yaml.YAMLError, OSError):
         return Settings()
+    # Older releases wrote 8K even if the user had never chosen a value. After the
+    # first save on this release, an explicit choice of 8K is distinguishable.
+    models = raw.get("models") if isinstance(raw, dict) else None
+    if isinstance(models, dict) and "context_default_revision" not in models and models.get("default_context_length") == 8192:
+        models.pop("default_context_length")
     return Settings.model_validate(raw)
 
 

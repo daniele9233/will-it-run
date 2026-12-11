@@ -6,9 +6,10 @@ Translation catalogs, keyed by the English text.
 
 - Depends on: nothing else of the project
 - Used by: `core`
-- Tests that import it: `test_i18n.py`
+- Tests that import it: `test_api.py`, `test_i18n.py`
 
 | File | Lines | What it is | Public symbols | Tests |
 |---|---:|---|---|---|
-| `locales/it.py` | 598 | Italian catalog for text the core produces. |  | test_i18n.py |
+| `locales/ecc_it.py` | 165 | Italian display names and summaries for the ECC catalog, keyed by guide ID. |  | test_api.py |
+| `locales/it.py` | 604 | Italian catalog for text the core produces. |  | test_i18n.py |
 | `locales/it_arena.py` | 359 | Italian for what the Arena's core says: why an answer was judged as it was, the messages of its API, and its exported reports. |  |  |

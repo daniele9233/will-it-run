@@ -107,6 +107,32 @@ def files(key: str) -> dict[str, str]:
     return {role: name for role, name, _ in catalog.profile(key).requirements()}
 
 
+def test_liteca_is_optional_and_only_patches_the_standard_h3_text_workflow(studio, monkeypatch):
+    args = {"input_mode": "text-to-video", "prompt": "A walk in the park."}
+    request = VideoRequest(**args, liteca=True)
+    model_files = files(minimax_h3.KEY)
+    standard = workflow(VideoRequest(**args), model_files, "standard")
+    cached = workflow(request, model_files, "cached")
+    assert "7" not in standard
+    assert cached["7"] == {"class_type": "WillItRunH3LiteCa", "inputs": {"model": ["1", 0]}}
+    assert all(cached[node]["inputs"]["model"] == ["7", 0] for node in ("10", "12"))
+    with pytest.raises(ValidationError, match="LiteCa requires"):
+        VideoRequest(**args, liteca=True, turbo=True)
+    with pytest.raises(ValidationError, match="LiteCa requires"):
+        VideoRequest(**args, liteca=True, model_key=pi_h3.KEY)
+    with pytest.raises(ValidationError, match="LiteCa requires"):
+        VideoRequest(image="first.png", prompt=args["prompt"], liteca=True)
+
+    with pytest.raises(ValueError, match="Set up LiteCa"):
+        studio.generate(request)
+    models = studio.images.client.object_info()
+    monkeypatch.setattr(studio.images.client, "object_info", lambda: {**models, "WillItRunH3LiteCa": {}})
+    monkeypatch.setattr(studio.liteca, "status", ready_status)
+    studio.generate(request)
+    assert finish(studio)["status"] == "done"
+    assert studio.gallery()[0]["request"]["liteca"] is True
+
+
 def test_anyflow_uses_its_own_runtime_and_gallery_when_comfy_is_down(studio, monkeypatch):
     request = VideoRequest(model_key=anyflow.KEY, prompt="A crane shot.", seed=7)
     assert (request.input_mode, request.frames, request.steps) == ("text-to-video", 81, 4)
@@ -450,7 +476,7 @@ def test_video_api_keeps_guards_validation_playback_and_deletion(studio, monkeyp
         if authorization != "Bearer test":
             raise HTTPException(401)
 
-    monkeypatch.setattr(video_routes, "VideoStudio", lambda images: studio)
+    monkeypatch.setattr(video_routes, "VideoStudio", lambda images, **kwargs: studio)
     app = FastAPI()
     video_routes.install_routes(app, SimpleNamespace(images=studio.images), [Depends(guard)])
     with TestClient(app) as client:
@@ -509,7 +535,7 @@ def test_video_prompt_library_keeps_pairs_after_gallery_deletion_and_requires_au
         if authorization != "Bearer test":
             raise HTTPException(401)
 
-    monkeypatch.setattr(video_routes, "VideoStudio", lambda images: studio)
+    monkeypatch.setattr(video_routes, "VideoStudio", lambda images, **kwargs: studio)
     app = FastAPI()
     video_routes.install_routes(app, SimpleNamespace(images=studio.images), [Depends(guard)])
     body = {"name": "My GPU effect", "prompt": "Separate the GPU.\nCamera locked.", "negative": "no morphing\nno flicker"}

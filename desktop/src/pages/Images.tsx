@@ -818,7 +818,7 @@ export function ImagesPage() {
                     </Field>
                     <Field
                       label={t("Scheduler")}
-                      hint={t("How the steps are spaced. simple for Krea and Qwen-Image, karras for SDXL.")}
+                      hint={t("How the steps are spaced. KreaNoct defaults to simple.")}
                     >
                       <Select value={scheduler} onChange={(event) => setScheduler(event.target.value)}>
                         {SCHEDULERS.map((name) => (

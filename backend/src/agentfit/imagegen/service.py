@@ -116,6 +116,7 @@ class ImageStudio:
         images_dir: Path | None = None,
         engine: ComfyEngine | None = None,
         components: ComponentStore | None = None,
+        model_keys: tuple[str, ...] | None = None,
         vram_budget_gb: Any = None,
         lmstudio_loaded: Any = None,
     ) -> None:
@@ -126,6 +127,7 @@ class ImageStudio:
         self._images_dir = images_dir
         self._engine = engine
         self._components = components
+        self._model_keys = model_keys
         self._vram_budget_gb = vram_budget_gb
         self._lmstudio_loaded = lmstudio_loaded
         self._lock = threading.RLock()
@@ -182,9 +184,21 @@ class ImageStudio:
         return payload
 
     # -- models -------------------------------------------------------------
+    def model_profiles(self) -> list[catalog.ModelProfile]:
+        if self._model_keys is None:
+            return catalog.profiles()
+        return [self.find_model(key) for key in self._model_keys]
+
+    def catalog_component_ids(self) -> set[str] | None:
+        if self._model_keys is None:
+            return None
+        return {part for profile in self.model_profiles() for part in (*profile.component_ids(), *profile.loras)}
+
     def models(self) -> list[dict[str, Any]]:
         """Every model this PC could generate with, and exactly what is missing from each."""
-        out = [self._model_row(profile) for profile in catalog.profiles()]
+        out = [self._model_row(profile) for profile in self.model_profiles()]
+        if self._model_keys is not None:
+            return out
         known = {str(p.components.get("checkpoint", "")).removeprefix("local:") for p in catalog.profiles()}
         for name in sorted(self.components.listing("checkpoints")):
             if name.lower().endswith((".safetensors", ".ckpt")) and name not in known:
@@ -207,6 +221,8 @@ class ImageStudio:
         return row
 
     def find_model(self, key: str) -> catalog.ModelProfile:
+        if self._model_keys is not None and key not in self._model_keys:
+            raise StudioError(tr("This image model is not available in Will It Run."))
         profile = catalog.by_key(key)
         if profile is not None:
             return profile
@@ -331,7 +347,7 @@ class ImageStudio:
         )
         lighter = [
             {"key": other.key, "name": other.name, "vram_gb": other.vram_gb}
-            for other in catalog.profiles()
+            for other in self.model_profiles()
             if other.family == profile.family
             and other.key != profile.key
             and other.vram_gb is not None

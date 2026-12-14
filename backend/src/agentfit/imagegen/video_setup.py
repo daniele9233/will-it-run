@@ -75,6 +75,9 @@ class VideoModelSetup:
     def prepare(self) -> None:
         """Optional runtime-specific source setup, after the disk-space gate."""
 
+    def publish(self) -> None:
+        """Optional activation after all downloaded files have been verified."""
+
     def status(self) -> dict[str, Any]:
         with self.lock:
             job = dict(self.job)
@@ -235,6 +238,8 @@ class VideoModelSetup:
                 except Exception:
                     self.cancelled.set()
                     raise
+            self._check_cancel()
+            self.publish()
             with self.lock:
                 self.job.update(status="done", percent=100, received=sum(a["size"] for a in assets), file="")
         except SetupCancelled:

@@ -21,6 +21,7 @@ from agentfit.imagegen import (
     anyflow,
     eros_max,
     layout_automation,
+    liteca,
     ltx25,
     ltx25_layout,
     minimax_h3,
@@ -63,6 +64,7 @@ class VideoRequest(BaseModel):
     cfg: float = Field(default=1.0, ge=1, le=10)
     seed: int = Field(default=-1, ge=-1, le=2147483647)
     turbo: bool = False
+    liteca: bool = False
     # Layout to Render: the grey layout video (a ComfyUI input name), the Look Still is images[0] and the
     # optional extra keyframes are images[1:], each with an explicit output frame index and a strength.
     layout_video: str = Field(default="", max_length=500)
@@ -114,6 +116,8 @@ class VideoRequest(BaseModel):
         selected = catalog.profile(self.model_key)
         if "input_mode" not in self.model_fields_set:
             self.input_mode = selected.input_mode
+        if self.liteca and (self.model_key != minimax_h3.KEY or self.input_mode != "text-to-video" or self.turbo):
+            raise ValueError(tr("LiteCa requires MiniMax H3 FL2VA in Text-to-Video with Turbo off."))
         if not selected.max_images and self.input_mode != "text-to-video":
             raise ValueError(tr("This video model takes text prompts only."))
         # Saved recipes carry every field at its default, so only a value that would change something counts.
@@ -227,10 +231,12 @@ def check_request(selected: catalog.VideoProfile) -> VideoRequest:
 
 
 class VideoStudio:
-    def __init__(self, images: Any, *, directory: Path | None = None, models_dir: Path | None = None) -> None:
+    def __init__(self, images: Any, *, directory: Path | None = None, models_dir: Path | None = None,
+                 model_keys: tuple[str, ...] | None = None) -> None:
         self.images = images
         self.directory = directory or paths.local_dir() / "videos"
         self.models_dir = models_dir or Path(r"D:\Models")
+        self.profiles = catalog.PROFILES if model_keys is None else tuple(catalog.profile(key) for key in model_keys)
         engine = getattr(images, "engine", None)
         custom_nodes = {"pi-h3": (pi_h3.CUSTOM_NODE_NAME, pi_h3.CUSTOM_NODE_REPO, pi_h3.CUSTOM_NODE_REV),
                         "ltx25-layout": (ltx25_layout.CUSTOM_NODE_NAME, "bundled", "")}
@@ -239,8 +245,9 @@ class VideoStudio:
                                          [a for a in catalog.assets() if (a["role"], a["filename"], a["folder"]) in p.requirements()],
                                          recommended_vram_gb=p.recommended_vram_gb,
                                          custom_node=custom_nodes.get(p.family))
-            for p in catalog.PROFILES if p.key != anyflow.KEY}
+            for p in self.profiles if p.key != anyflow.KEY}
         self.anyflow = anyflow.AnyFlowSetup(self.models_dir / "video" / "anyflow2")
+        self.liteca = liteca.LiteCaSetup(engine, self.models_dir / "video" / "liteca")
         self.lock = threading.RLock()
         self.jobs: dict[str, dict[str, Any]] = {}
         # Layout videos handed to the engine this session, with what ffprobe measured in them.
@@ -283,18 +290,23 @@ class VideoStudio:
                 width=request.width, height=request.height, lw=layout["width"], lh=layout["height"]))
 
     def setup(self, key: str) -> VideoModelSetup:
+        self.require_model(key)
         if key == anyflow.KEY:
             return self.anyflow
         return self.setups[catalog.profile(key).family]
 
+    def require_model(self, key: str) -> None:
+        if all(profile.key != key for profile in self.profiles):
+            raise ValueError(tr("Unknown video model: {key}.").format(key=key))
+
     def status(self) -> dict[str, Any]:
         client = self.images.client
         available = client.available()
-        folders = sorted({folder for p in catalog.PROFILES for _, _, folder in p.requirements()})
+        folders = sorted({folder for p in self.profiles for _, _, folder in p.requirements()})
         listed = client.all_models(folders) if available else {}
         objects = client.object_info() if available else {}
         models = []
-        for selected in catalog.PROFILES:
+        for selected in self.profiles:
             setup = self.setup(selected.key)
             state = setup.status()
             assets = {a["filename"]: a for a in setup.assets}
@@ -333,17 +345,22 @@ class VideoStudio:
         with self.lock:
             jobs = [dict(j) for j in reversed(list(self.jobs.values()))]
         finishing = video_finish.tools()
+        liteca_setup = self.liteca.status()
         return {"available": available, "models": models, "jobs": jobs,
+                "liteca": {"ready": liteca_setup["source_ready"] and liteca.NODE in objects, "setup": liteca_setup},
                 "finishing": {"ready": all(finishing.values()), "tools": finishing,
                               "width": 1920, "height": 1080, "fps": 30, "min_seconds": 5, "max_seconds": 15}}
 
     def generate(self, request: VideoRequest) -> dict[str, Any]:
+        self.require_model(request.model_key)
         status = self.status()
         selected = next(m for m in status["models"] if m["key"] == request.model_key)
         if not selected["ready"]:
             if request.model_key == anyflow.KEY:
                 raise ValueError(tr("Complete AnyFlow setup before generating."))
             raise ValueError(tr("The video engine is not ready. Check the components and start the engine."))
+        if request.liteca and not status["liteca"]["ready"]:
+            raise ValueError(tr("Set up LiteCa and restart ComfyUI before generating with it."))
         if request.duration_seconds is not None and not status["finishing"]["ready"]:
             raise ValueError(tr("Full HD video needs local FFmpeg and FFprobe."))
         if request.blend_path and not Path(request.blend_path).is_file():

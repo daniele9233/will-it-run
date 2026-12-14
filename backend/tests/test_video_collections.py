@@ -105,7 +105,7 @@ def test_the_collection_api_plays_saves_and_hands_the_keyframes_to_the_engine(tm
     studio = VideoStudio(images, directory=tmp_path / "videos", models_dir=tmp_path / "models")
     write_collection(studio.directory / "collections",
                      files=("01-headphones.mp4", "01-headphones-first.png", "01-headphones-last.png"))
-    monkeypatch.setattr(video_routes, "VideoStudio", lambda _: studio)
+    monkeypatch.setattr(video_routes, "VideoStudio", lambda _, **kwargs: studio)
     app = FastAPI()
     video_routes.install_routes(app, SimpleNamespace(images=images), [Depends(guard)])
     base = "/api/videos/collections/scroll-heroes/entries/01-headphones"

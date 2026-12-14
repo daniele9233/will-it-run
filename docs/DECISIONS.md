@@ -1,5 +1,23 @@
 # Decisions
 
+## 2026-12-14 — Active models in the desktop studios
+
+The Images studio offers KreaNoct V4 INT8. The desktop video API offers MiniMax H3
+FL2VA. The active lists also govern setup,
+generation and image catalog imports, so removing weights cannot leave a model
+available for download in the studio. Layout to Render is no longer a desktop
+route or control. Gallery entries and prompt collections keep their original
+model names and media so the user can still view or export old work.
+
+## 2026-12-14 — Optional LiteCa on native MiniMax H3
+
+The upstream ComfyUI integration targets FLUX.1. Will It Run's MiniMax H3 node
+binds the pinned LiteCa feature cache to the packed native H3 video, audio and
+text streams. Its first scope is the ordinary Text-to-Video recipe at 20 steps
+with the existing FL2VA INT8 weights. The model setup and default output stay
+independent of this optional runtime. The app persists the selected LiteCa mode
+in video recipes.
+
 ## Qwen4 in Chat, Blender and Arena
 
 Qwen4 Compact accepts image attachments when the local Strata engine advertises vision and the

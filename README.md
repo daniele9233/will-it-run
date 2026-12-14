@@ -19,12 +19,12 @@ Will It Run is a Windows 11 desktop application. Everything runs on your machine
 account, no API key, no telemetry. If you want, it can also use Claude, ChatGPT, DeepSeek or
 Gemini with your own API key, wherever a local model can go.
 
-## Version 0.4.20
+## Version 0.4.21
 
 [Download Will It Run for Windows](https://github.com/daniele9233/will-it-run/releases/latest).
-The [0.4.20 release notes](docs/RELEASE_NOTES_0.4.20.md) cover Inkling 2 Mini with
-vision, project memory and Blender MCP, selectable context windows with a 128K
-default, the Italian ECC catalog, and the local chat improvements from 0.4.18–0.4.19.
+The [0.4.21 release notes](docs/RELEASE_NOTES_0.4.21.md) cover the active Images
+and Videos model lists, the optional MiniMax H3 LiteCa mode, and the retirement
+of the other studio profiles from the desktop controls.
 
 ## What it does
 

@@ -178,7 +178,8 @@ def guess_family(filename: str) -> str | None:
 # -- the scan ---------------------------------------------------------------
 
 
-def scan(directory: Path, store: ComponentStore, *, recursive: bool = False) -> dict[str, Any]:
+def scan(directory: Path, store: ComponentStore, *, recursive: bool = False,
+         allowed_components: set[str] | None = None) -> dict[str, Any]:
     """Every ``.safetensors`` in the folder, recognised or not, against what is already here."""
     if not directory.is_dir():
         raise ImportError_(tr("That folder does not exist: {path}.").format(path=directory))
@@ -197,6 +198,8 @@ def scan(directory: Path, store: ComponentStore, *, recursive: bool = False) -> 
             continue
         role, family, reason = classify(header, path.name)
         component = match_component(path.name, role)
+        if component is not None and allowed_components is not None and component.id not in allowed_components:
+            component = None
         if component is not None:
             role = component.role
             family = component.families[0] if component.families else guess_family(path.name) or family
@@ -266,6 +269,8 @@ def scan(directory: Path, store: ComponentStore, *, recursive: bool = False) -> 
 
     models: list[dict[str, Any]] = []
     for profile in _profiles():
+        if allowed_components is not None and not allowed_components.issuperset(profile.component_ids()):
+            continue
         ids = [cid for cid in profile.component_ids() if cid in by_component]
         if not ids:
             continue
@@ -343,6 +348,7 @@ def apply(
     store: ComponentStore,
     overwrite: bool = False,
     on_progress: Any = None,
+    allowed_components: set[str] | None = None,
 ) -> dict[str, Any]:
     """Copy or move the chosen components into ComfyUI's folders and register them."""
     if mode not in ("copy", "move", "existing"):
@@ -351,7 +357,7 @@ def apply(
     if models_dir is None:
         raise ImportError_(tr("ComfyUI was not found on this PC, so there is nowhere to put the files."))
 
-    current = scan(directory, store)
+    current = scan(directory, store, allowed_components=allowed_components)
     sources = {row["component_id"]: row for row in current["files"] if row.get("component_id")}
     done: list[dict[str, Any]] = []
     for index, component_id in enumerate(component_ids):

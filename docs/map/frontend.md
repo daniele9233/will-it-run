@@ -41,7 +41,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `pages/Settings.tsx` | 590 | SettingsPage | `/api/brain`, `/api/doctor`, `/api/lmstudio/server/start`, `/api/models/installed` |  |
 | `pages/Teams.tsx` | 697 | TeamsPage | `/api/downloads`, `/api/runs`, `/api/specializations`, `/api/teams`, `/api/teams/plan`, `/api/teams/{}` |  |
 | `pages/ThreeD.tsx` | 196 | ThreeDPage | `/api/3d/gallery`, `/api/3d/gallery/{}`, `/api/3d/gallery/{}/file`, `/api/3d/gallery/{}/restore`, `/api/3d/gallery/{}/save`, `/api/3d/gallery/{}/web` +5 |  |
-| `pages/Videos.tsx` | 298 | VideosPage | `/api/images/engine/restart`, `/api/images/engine/start`, `/api/images/free`, `/api/images/upload`, `/api/videos/collections`, `/api/videos/collections/{}/entries/{}` +7 |  |
+| `pages/Videos.tsx` | 310 | VideosPage | `/api/images/engine/restart`, `/api/images/engine/start`, `/api/images/free`, `/api/images/upload`, `/api/videos/collections`, `/api/videos/collections/{}/entries/{}` +9 |  |
 | `pages/Wizard.tsx` | 174 | Wizard | `/api/scan` | scan.step |
 | `pages/Workflows.tsx` | 1277 | WorkflowsPage | `/api/models/context-advice`, `/api/runs`, `/api/tools`, `/api/workflows`, `/api/workflows/validate`, `/api/workflows/{}` +1 |  |
 
@@ -62,7 +62,6 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `components/images/ModelManager.tsx` | 291 | sizeLabel, ModelManager | `/api/images/models/{}/plan` |  |
 | `components/images/PictureInfo.tsx` | 33 | PictureInfo |  |  |
 | `components/images/planText.ts` | 68 | warningText, suggestionText, hintText |  |  |
-| `components/LayoutToRenderPanel.tsx` | 276 | LayoutToRenderPanel | `/api/images/upload`, `/api/videos/generate`, `/api/videos/jobs/{}/cancel`, `/api/videos/layout` |  |
 | `components/LiveGraph.tsx` | 257 | LiveGraph |  |  |
 | `components/Markdown.tsx` | 100 | Markdown |  |  |
 | `components/ModelOptions.tsx` | 59 | ModelOptions, CloudModelsLink |  |  |

@@ -267,6 +267,7 @@ class AppServices:
                     self.bus,
                     engine=engine,
                     components=components,
+                    model_keys=("kreanoct-v4",),
                     vram_budget_gb=lambda: self.budget().vram_usable_gb,
                     lmstudio_loaded=self._model_loaded,
                 )

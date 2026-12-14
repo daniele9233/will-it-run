@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from agentfit.i18n import tr
 from agentfit.imagegen.keyframes import frame_indices
+from agentfit.imagegen.liteca import NODE as LITECA_NODE
 
 if TYPE_CHECKING:
     from agentfit.imagegen.video import VideoRequest
@@ -124,6 +125,9 @@ def workflow(r: VideoRequest, files: dict[str, str], job_id: str) -> dict[str, A
     if r.turbo:
         graph["5"] = node("LoraLoaderModelOnly", model=model, lora_name=files["turbo"], strength_model=1.0)
         model = ["5", 0]
+    if r.liteca:
+        graph["7"] = node(LITECA_NODE, model=model)
+        model = ["7", 0]
     positive = add_conditioning(graph, r)
     graph.update({
         "8": node("RandomNoise", noise_seed=r.seed),

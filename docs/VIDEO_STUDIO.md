@@ -1,5 +1,23 @@
 # Video studio
 
+The current desktop offers **MiniMax H3 FL2VA** for videos from text or keyframes.
+RelayVSR remains available for existing videos. The other
+generation profiles described in this document belong to earlier versions.
+
+For **MiniMax H3 FL2VA → Text-to-Video**, the optional **LiteCa (experimental)**
+control uses the native H3 checkpoint and its regular 20-step sampler. A pinned
+LiteCa runtime reuses approximations of the video, text and audio denoiser
+features at selected steps. The setting is saved with each clip. LiteCa is
+visible below the generation-mode selector and available for text prompts with Turbo off.
+**Set up LiteCa locally** installs the
+verified source archive and ComfyUI node. The engine can load them at its next
+start or restart.
+
+A local comparison on the RTX 4080 SUPER used the same prompt and seed at
+640 × 384, 73 frames and 20 steps. ComfyUI reported 39.20 seconds for the
+standard render and 31.03 seconds with LiteCa. Both clips contain video and
+generated audio. This is one short scene, with no reconstruction quality score.
+
 The Videos page is embedded in Will It Run below Images. Upload of the keyframe pictures,
 generation, playback, settings reuse, MP4 download and gallery all remain inside the app.
 The same local ComfyUI engine and authenticated API as Images are reused, with no cloud account.

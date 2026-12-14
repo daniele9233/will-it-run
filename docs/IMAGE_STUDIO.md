@@ -1,5 +1,8 @@
 # Images: ComfyUI as the engine
 
+The desktop generation catalog offers **KreaNoct V4 INT8**. The wider model
+catalog and workflows described below document the engine and earlier versions.
+
 Will It Run does not run a diffusion model itself and does not download one. It queues a
 workflow to **ComfyUI** on the same PC, waits, and keeps its own copy of the picture and of
 the settings that made it. One page, `Images`, and one package, `agentfit/imagegen`.

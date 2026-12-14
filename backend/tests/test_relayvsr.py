@@ -235,7 +235,7 @@ def test_upscale_routes_require_auth_and_native_save_keeps_the_source(upscaler, 
 
     from agentfit.api import video_routes
     service, _ = upscaler
-    monkeypatch.setattr(video_routes, "VideoStudio", lambda _: service.studio)
+    monkeypatch.setattr(video_routes, "VideoStudio", lambda _, **kwargs: service.studio)
     monkeypatch.setattr(video_routes, "VideoUpscaler", lambda _: service)
     def guard():
         raise HTTPException(401)

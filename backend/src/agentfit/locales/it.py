@@ -513,6 +513,14 @@ MESSAGES.update({
     "The exported video is missing its generated audio or has the wrong audio duration.": "Il video esportato non contiene l'audio generato oppure la durata dell'audio non è corretta.",
 })
 
+MESSAGES["This image model is not available in Will It Run."] = "Questo modello di immagini non è disponibile in Will It Run."
+MESSAGES["LiteCa requires MiniMax H3 FL2VA in Text-to-Video with Turbo off."] = (
+    "LiteCa richiede MiniMax H3 FL2VA in modalità da testo a video con Turbo disattivato."
+)
+MESSAGES["Set up LiteCa and restart ComfyUI before generating with it."] = (
+    "Configura LiteCa e riavvia ComfyUI prima di usarlo per generare."
+)
+
 # Keyframe video models (MiniMax H3 FL2VA, LTX-2.5), 2026-11-17.
 MESSAGES.update({
     "LTX-2.5 uses between 1 and {count} keyframe pictures.": "LTX-2.5 usa da 1 a {count} immagini keyframe.",

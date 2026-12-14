@@ -83,6 +83,33 @@ def test_health_and_app_info(api):
     assert info["name"] == "Will It Run" and info["lmstudio_download_url"].startswith("https://lmstudio.ai")
 
 
+def test_studio_routes_offer_only_the_active_image_and_video_models(api, monkeypatch):
+    studio = api.services.images
+    monkeypatch.setattr(studio.components, "component_state", lambda cid: {"id": cid, "status": "missing"})
+    monkeypatch.setattr("agentfit.imagegen.comfy.ComfyClient.available", lambda _: False)
+    monkeypatch.setattr("agentfit.imagegen.video_setup.KeyframeModelSetup.status", lambda _: {
+        "weights_ready": False, "source_ready": False, "environment": {"ready": False},
+    })
+
+    assert [row["key"] for row in api.get("/api/images/models").json()["models"]] == ["kreanoct-v4"]
+    assert api.post("/api/images/models/qwen-image-2.1-uc/download").status_code == 400
+    assert api.get("/api/images/models/ckpt:other.safetensors/plan").status_code == 400
+    assert {row["id"] for row in api.get("/api/images/components").json()["components"]} == {
+        "krea2-kreanoct", "krea2-te", "krea2-vae",
+    }
+    models = api.get("/api/videos/status").json()["models"]
+    assert [row["key"] for row in models] == ["minimax-h3-fl2va"]
+    for key in ("pi-h3-dwd", "eros-max-h3", "ltx25-keyframes", "anyflow2-wan21", "ltx25-layout-to-render"):
+        assert api.post(f"/api/videos/models/{key}/setup").status_code == 404
+    assert api.post("/api/videos/generate", json={
+        "model_key": "pi-h3-dwd", "image": "first.png", "prompt": "Move slowly.",
+    }).status_code == 409
+    assert api.post("/api/videos/generate", json={
+        "model_key": "ltx25-keyframes", "image": "first.png", "prompt": "Move slowly.",
+    }).status_code == 409
+    assert api.post("/api/videos/layout", json={}).status_code == 404
+
+
 def test_inkling_chat_uses_default_context_and_can_change_it(api, monkeypatch):
     native = InstalledModel(model_key=INKLING_KEY, display_name="Inkling 2 Mini", vision=True, max_context_length=1_048_576)
     loads = []

@@ -160,7 +160,8 @@ def install_routes(app: FastAPI, svc: AppServices, guard: list[Any]) -> None:
     # -- importing what is already on disk ---------------------------------
     @app.post("/api/images/import/scan", dependencies=guard)
     def images_import_scan(body: ImportScanBody) -> dict[str, Any]:
-        return importer.scan(Path(body.directory), studio.components, recursive=body.recursive)
+        return importer.scan(Path(body.directory), studio.components, recursive=body.recursive,
+                             allowed_components=studio.catalog_component_ids())
 
     @app.post("/api/images/import/apply", dependencies=guard)
     def images_import_apply(body: ImportApplyBody) -> dict[str, Any]:
@@ -169,6 +170,7 @@ def install_routes(app: FastAPI, svc: AppServices, guard: list[Any]) -> None:
             body.components,
             mode=body.mode,
             store=studio.components,
+            allowed_components=studio.catalog_component_ids(),
             overwrite=body.overwrite,
         )
         return result
@@ -234,10 +236,17 @@ def install_routes(app: FastAPI, svc: AppServices, guard: list[Any]) -> None:
     # -- components and downloads ------------------------------------------
     @app.get("/api/images/components", dependencies=guard)
     def images_components() -> dict[str, Any]:
-        return {"components": studio.components.rows()}
+        allowed = studio.catalog_component_ids()
+        rows = studio.components.rows() if allowed is None else [
+            studio.components.component_state(component_id) for component_id in sorted(allowed)
+        ]
+        return {"components": rows}
 
     @app.post("/api/images/components/download", dependencies=guard)
     def images_components_download(body: DownloadBody) -> dict[str, Any]:
+        allowed = studio.catalog_component_ids()
+        if allowed is not None and not allowed.issuperset(body.components):
+            raise StudioError(tr("This image model is not available in Will It Run."))
         return {"started": studio.components.start_download(body.components)}
 
     @app.delete("/api/images/components/{component_id}", dependencies=guard)
@@ -258,6 +267,7 @@ def install_routes(app: FastAPI, svc: AppServices, guard: list[Any]) -> None:
 
     @app.post("/api/images/models/{model_key}/download", dependencies=guard)
     def images_model_download(model_key: str) -> dict[str, Any]:
+        studio.find_model(model_key)
         plan = studio.components.plan(model_key)
         wanted = [item["id"] for item in plan["missing"] if item.get("downloadable")]
         skipped = [item for item in plan["missing"] if not item.get("downloadable")]

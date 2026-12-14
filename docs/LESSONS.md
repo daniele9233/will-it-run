@@ -1,5 +1,12 @@
 # Lessons
 
+## Native H3 LiteCa must use eager allocation for cache steps
+
+Skipping the regular H3 transformer blocks changes ComfyUI's allocation trace.
+On ComfyUI 0.46.2, the first skip with the allocation compiler active aborted the
+process. The LiteCa sampler temporarily disables that compiler for its own
+prompt and restores it when sampling exits. Dynamic VRAM offload stays active.
+
 ## 2026-11-08 - Removing a media feature also requires updating local updaters
 
 Removing the Voice UI and service left a local updater calling prepare-voice

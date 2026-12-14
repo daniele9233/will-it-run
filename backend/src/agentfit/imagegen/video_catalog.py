@@ -7,6 +7,7 @@ from agentfit.i18n import tr
 from agentfit.imagegen import anyflow, eros_max, ltx25, ltx25_layout, minimax_h3, pi_h3
 
 DEFAULT = minimax_h3.KEY
+STUDIO_MODELS = (DEFAULT,)
 
 
 @dataclass(frozen=True)

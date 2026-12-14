@@ -13,7 +13,7 @@ Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, 
 | `__init__.py` | 6 | Will It Run core: hardware analysis, model fit, LM Studio integration and LangGraph teams. |  | test_api.py, test_arena_scoring.py, test_clone_picture.py +8 |
 | `__main__.py` | 5 |  |  |  |
 | `api/__init__.py` | 2 | Local HTTP API consumed by the desktop UI. |  | test_api.py, test_relayvsr.py, test_video.py +1 |
-| `app.py` | 410 | Service container: wires storage, hardware, runtime, catalog and engines together. | **AppServices**, get_services() | test_api.py, test_arena_api.py, test_brain.py +7 |
+| `app.py` | 411 | Service container: wires storage, hardware, runtime, catalog and engines together. | **AppServices**, get_services() | test_api.py, test_arena_api.py, test_brain.py +7 |
 | `arena/__init__.py` | 15 | The Arena: reliability tests for models, checked by code and never by another model. |  | test_arena_assets.py, test_arena_bank.py, test_arena_basics.py +6 |
 | `benchmark/__init__.py` | 4 |  |  | test_core.py |
 | `blender.py` | 60 | The local Blender executable shared by chat and Layout to Render. | find_executable(), executable_version() | test_api.py, test_strata_blender.py |

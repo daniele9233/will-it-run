@@ -306,7 +306,7 @@ class ComfyEngine:
                 if (video_models / "video" / role).is_dir():
                     mappings[role] = f"video/{role}/"
             extra.write_text(yaml.safe_dump({"willitrun_video": mappings}), encoding="utf-8")
-            for runtime in ("minimaxh3", "relayvsr", "ltx25"):
+            for runtime in ("minimaxh3", "relayvsr"):
                 runtime_models = video_models / "video" / runtime
                 if runtime_models.is_dir():
                     with extra.open("a", encoding="utf-8") as output:

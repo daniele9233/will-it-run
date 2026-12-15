@@ -2,12 +2,25 @@
 
 # Backend package `benchmark`
 
-Local measurement
+Local speed measurement and the Benchmark suite: Blender 5.3, tool agents, vision, design and code.
 
-- Depends on: `core`, `hardware`, `lmstudio`
+- Depends on: `cloud`, `core`, `hardware`, `lmstudio`, `workflows`
 - Used by: `api`, `core`
-- Tests that import it: `test_core.py`
+- Tests that import it: `test_benchmark_api.py`, `test_benchmark_suite.py`, `test_core.py`
+- HTTP routes: see `api.md` (`api/benchmark_routes.py`)
 
 | File | Lines | What it is | Public symbols | Tests |
 |---|---:|---|---|---|
+| `benchmark/agents.py` | 549 | The agent tasks: a model really drives a browser and a sandboxed file system through tools. | **ToolError**, **ToolBox**, tools_for(), build_messages(), run_loop(), prepare_workspace(), judge() | test_benchmark_suite.py |
+| `benchmark/blender.py` | 467 | Blender 5.3: the model writes bpy, the PC runs it, the code checks the scene it built and renders it from three angles so a person can judge the geometry. | judge(), run() | test_benchmark_suite.py |
+| `benchmark/browser_env.py` | 103 | The browser the Benchmark suite drives, handed in by the application. | **BrowserUnavailable**, **BrowserEnv**, evaluate() | test_benchmark_api.py, test_benchmark_suite.py |
+| `benchmark/design.py` | 462 | Design and code tasks: generated HTML is opened in a real browser at desktop and mobile widths, checked and photographed; generated code is run against hidden tests in a… | html_from_reply(), judge_html(), render_html(), run_code_task() | test_benchmark_suite.py |
 | `benchmark/engine.py` | 237 | Local benchmark: measure a model on this PC and store the result. | **BenchmarkError**, **BenchmarkResult**, **BenchmarkEngine** | test_core.py |
+| `benchmark/exec.py` | 296 | Small helpers the Benchmark suite needs: processes with a hard timeout, code out of a reply, JSON out of a reply, tools found on the PC and paths that stay where they sh… | **Stopped**, strip_think(), fenced(), code_from_reply(), html_from_reply(), json_from_reply(), norm(), mentions(), file_ext_for() +10 more | test_benchmark_suite.py |
+| `benchmark/fixtures.py` | 675 | The local fixtures the Benchmark suite puts in front of a model: a store and a support form to drive in a real browser, a small database and API to query with tools, fil… | **FixtureServer**, write_dns_fixture(), write_api_database(), invoice_html(), chart_html(), count_html(), frames_html(), dashboard_html() | test_benchmark_suite.py |
+| `benchmark/report.py` | 106 | The Benchmark report: the scores of one session, with the person's votes counted beside the code's checks. | effective(), build_report() | test_benchmark_suite.py |
+| `benchmark/runner.py` | 1110 | Running a Benchmark session: models one at a time, every selected task in turn, each test saved as soon as it finishes. | **BenchmarkError**, **CustomTask**, **RunRequest**, **BenchmarkService**, task_def(), blender_runner_code() | test_benchmark_api.py, test_benchmark_suite.py |
+| `benchmark/store.py` | 215 | Where a Benchmark session lives: sessions, their models, tasks and one row per result. | **BenchmarkStore**, new_session_id() | test_benchmark_api.py, test_benchmark_suite.py |
+| `benchmark/tasks.py` | 391 | The Benchmark suite: what it asks and how each task is checked. | **TaskDef**, tasks_by_key(), task_for(), task_catalog() | test_benchmark_suite.py |
+| `benchmark/verdict.py` | 38 | Verdicts for the Benchmark suite. | check(), from_checks(), failure(), skipped(), manual() | test_benchmark_suite.py |
+| `benchmark/vision.py` | 360 | Vision tasks: screenshots, charts, dense tables and frame sequences with a known truth. | data_url(), rel(), prepare_assets(), build_messages(), judge(), skipped_reason() | test_benchmark_suite.py |

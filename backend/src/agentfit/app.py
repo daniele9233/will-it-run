@@ -14,12 +14,16 @@ from agentfit import branding, i18n, storage
 from agentfit.arena.runner import ArenaService
 from agentfit.arena.store import ArenaStore
 from agentfit.benchmark import BenchmarkEngine
+from agentfit.benchmark.browser_env import BrowserEnv
+from agentfit.benchmark.runner import BenchmarkService
+from agentfit.benchmark.store import BenchmarkStore
 from agentfit.brain import BrainService, RuntimeEmbedder
 from agentfit.catalog import CatalogService
 from agentfit.chat import ChatService
 from agentfit.clone import picture as clone_picture
 from agentfit.clone import pipeline as clone_pipeline
 from agentfit.clone import studio as clone_studio
+from agentfit.clone.browser import BrowserHost, find_browser
 from agentfit.clone.install import BrowserInstall
 from agentfit.clone.kits import KitStore
 from agentfit.clone.session import SessionRegistry
@@ -70,6 +74,7 @@ class AppServices:
         self._runs: RunManager | None = None
         self._chats: ChatService | None = None
         self._arena: ArenaService | None = None
+        self._benchmark_suite: BenchmarkService | None = None
         self._brain: BrainService | None = None
         self._browser_install: BrowserInstall | None = None
         self._kits: KitStore | None = None
@@ -212,6 +217,25 @@ class AppServices:
     @property
     def benchmarks(self) -> BenchmarkEngine:
         return BenchmarkEngine(self.db, self.runtime, bus=self.bus)
+
+    @property
+    def benchmark_suite(self) -> BenchmarkService:
+        """The Benchmark suite: Blender, the agent in a real browser, vision and design, one model after the other."""
+        with self._lock:
+            if self._benchmark_suite is None:
+                self._benchmark_suite = BenchmarkService(
+                    BenchmarkStore(self.db), lambda: self.models_runtime, self.bus,
+                    installed=self.chat_models, gateway=self._arena_gateway, environment=self._arena_environment,
+                    browser_env=BrowserEnv(host_factory=BrowserHost, install=self.browser_install, find_browser=find_browser),
+                    other_busy=lambda: self.arena.busy() or next(iter(self.runs.active().values()), None),
+                )
+            return self._benchmark_suite
+
+    def stop_benchmark(self) -> None:
+        """Let the app close without leaving a browser, Blender or code process behind."""
+        suite = self._benchmark_suite
+        if suite is not None:
+            suite.shutdown()
 
     @property
     def runs(self) -> RunManager:

@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from agentfit import blender, blender_mcp, branding, doctor, ecc, github, i18n
 from agentfit.api import (
     arena_routes,
+    benchmark_routes,
     clone_routes,
     cloud_routes,
     image_routes,
@@ -267,6 +268,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         try:
             yield
         finally:
+            svc.stop_benchmark()
             svc.strata.close()
             svc.qwen4_fast.close()
             svc.inkling.unload()
@@ -1357,6 +1359,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     prompt_routes.install_routes(app, svc, guard)
     clone_routes.install_routes(app, svc, guard)
     arena_routes.install_routes(app, svc, guard)
+    benchmark_routes.install_routes(app, svc, guard)
     image_routes.install_routes(app, svc, guard)
     video_routes.install_routes(app, svc, guard)
     trellis_routes.install_routes(app, guard, svc.trellis)

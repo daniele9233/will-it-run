@@ -5,7 +5,7 @@
 Cloud models (Claude, ChatGPT, DeepSeek, Gemini) next to the local ones.
 
 - Depends on: `core`
-- Used by: `api`, `arena`, `core`, `teams`, `workflows`
+- Used by: `api`, `arena`, `benchmark`, `core`, `teams`, `workflows`
 - Tests that import it: `test_clone.py`, `test_cloud.py`, `test_qwen4_fast.py`
 - HTTP routes: see `api.md` (`api/cloud_routes.py`)
 

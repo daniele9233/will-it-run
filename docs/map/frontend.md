@@ -18,7 +18,16 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `pages/arena/QuestionPanel.tsx` | 202 | QuestionPanel | `/api/arena/runs/{}/manual`, `/api/arena/runs/{}/questions/{}` |  |
 | `pages/arena/Results.tsx` | 126 | Tab, Facts, Results |  |  |
 | `pages/Arena.tsx` | 315 | ArenaPage | `/api/arena/compare`, `/api/arena/runs`, `/api/arena/runs/{}`, `/api/arena/runs/{}/resume` | arena.model, arena.progress, arena.run |
+| `pages/benchmark/Artifacts.tsx` | 684 | reasonText, ScoreBadge, VoteStars, ArtifactBody |  |  |
+| `pages/benchmark/Gallery.tsx` | 170 | Gallery, TaskStatusDot | `/api/benchmark/sessions/{}/vote` |  |
+| `pages/benchmark/Live.tsx` | 137 | LiveStep, LiveView |  |  |
+| `pages/benchmark/Media.tsx` | 96 | useBlob, BenchImage, downloadSessionFile, Lightbox |  |  |
+| `pages/benchmark/NewSession.tsx` | 467 | NewSession | `/api/benchmark/sessions` |  |
+| `pages/benchmark/Ranking.tsx` | 202 | Ranking |  |  |
+| `pages/benchmark/SessionView.tsx` | 282 | SessionView | `/api/benchmark/sessions/{}`, `/api/benchmark/sessions/{}/pause`, `/api/benchmark/sessions/{}/resume`, `/api/benchmark/sessions/{}/stop` | benchmark.delta, benchmark.model, benchmark.session, benchmark.step, benchmark.task |
+| `pages/benchmark/SettingsPanel.tsx` | 161 | SettingsPanel | `/api/benchmark/browser/install`, `/api/benchmark/settings` |  |
 | `pages/Benchmarks.tsx` | 191 | BenchmarksPage | `/api/benchmarks`, `/api/models/installed` | benchmark.progress |
+| `pages/BenchmarkSuite.tsx` | 142 | BenchmarkSuitePage | `/api/arena/models`, `/api/benchmark/overview`, `/api/benchmark/sessions` | benchmark.session |
 | `pages/Brain.tsx` | 537 | BrainPage | `/api/brain`, `/api/brain/memories/{}`, `/api/brain/projects/{}`, `/api/brain/projects/{}/memories`, `/api/brain/projects/{}/reindex` |  |
 | `pages/Chat.tsx` | 773 | Turn, useAnswerStream, SessionQuestions, ChatPage | `/api/chats`, `/api/chats/blender`, `/api/chats/models`, `/api/chats/{}`, `/api/chats/{}/blender/open`, `/api/chats/{}/blender/preview/{}` +5 |  |
 | `pages/clone/ComposePanel.tsx` | 98 | ComposePanel | `/api/clone/{}/compose` |  |
@@ -70,7 +79,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `components/ModelThumbnail.tsx` | 42 | ModelThumbnail |  |  |
 | `components/PlacePicker.tsx` | 127 | Place, PlacePicker |  |  |
 | `components/RunComposer.tsx` | 372 | RunComposer | `/api/brain/lookup` |  |
-| `components/Shell.tsx` | 412 | Mark, Shell |  | 3d.job |
+| `components/Shell.tsx` | 415 | Mark, Shell |  | 3d.job |
 | `components/ThreeDLab.tsx` | 84 | ThreeDLab | `/api/3d/lab/action`, `/api/3d/lab/generate`, `/api/3d/lab/import`, `/api/3d/lab/splats`, `/api/3d/lab/splats/{}/file`, `/api/3d/lab/status` |  |
 | `components/ui.tsx` | 439 | cx, toneVar, Button, IconButton, Badge, FitBadge, StatusDot +25 |  |  |
 | `components/VideoCollections.tsx` | 147 | VideoCollections | `/api/videos/collections/{}/entries`, `/api/videos/collections/{}/entries/{}` |  |
@@ -83,9 +92,10 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 
 | File | Lines | Exports | Calls the core | Bus events |
 |---|---:|---|---|---|
-| `lib/api.ts` | 169 | ApiError, inTauri, getBackend, waitForCore, api, mediaBlob, query +3 | `/api/events`, `/api/health` |  |
+| `lib/api.ts` | 170 | ApiError, inTauri, getBackend, waitForCore, api, mediaBlob, query +3 | `/api/events`, `/api/health` |  |
 | `lib/arena.ts` | 840 | Status, Preset, RunStatus, CategoryInfo, ToolInfo, Overview, LocalChoice +76 |  |  |
 | `lib/arenaExport.ts` | 70 | ExportFormat, EXPORT_FORMATS, slug, extensionOf, fileName, saveReport | `/api/arena/runs/{}/export` |  |
+| `lib/benchmark.ts` | 454 | Area, SessionStatus, ResultStatus, AREA_ORDER, AREA_LABEL, SESSION_STATUS_LABEL, RESULT_STATUS_LABEL +40 | `/api/benchmark/sessions/{}/files/{}` |  |
 | `lib/brainGraph.ts` | 157 | Point, KINDS, KIND, isMemoryKind, nodeTone, viaLabel, LABEL_WIDTH +3 |  |  |
 | `lib/chatMedia.ts` | 105 | MEDIA_ACCEPT, attachmentKind, validAttachment, encodeAttachment |  |  |
 | `lib/cloneSite.ts` | 439 | KitInfo, CloneSetup, CloneMode, SkillPackInfo, SkillsStatus, picturePacks, InstallJob +37 |  |  |
@@ -104,7 +114,7 @@ The UI talks to the core only over HTTP (`desktop/src/lib/api.ts`) and one event
 | `lib/modelFilters.ts` | 129 | ModelSort, ParamBand, ModelFilters, DEFAULT_MODEL_FILTERS, nominalParamsB, quantizationOptions, parameterSizes +3 |  |  |
 | `lib/models.ts` | 57 | isCloudKey, modelProfileText, DEFAULT_CONTEXT, CONTEXT_WINDOWS, contextWindows, cloudAsInstalled, providerGap +1 | `/api/cloud`, `/api/models/installed` |  |
 | `lib/runSource.ts` | 174 | RunSource, isGithubUrl, repoName, sourceProblem, sourcePayload, sourceFromEvent, loadSource +18 |  |  |
-| `lib/store.ts` | 160 | PageId, Toast, useApp, applyAppearance, relativeLuminance | `/api/hardware`, `/api/live`, `/api/lmstudio`, `/api/settings` |  |
+| `lib/store.ts` | 161 | PageId, Toast, useApp, applyAppearance, relativeLuminance | `/api/hardware`, `/api/live`, `/api/lmstudio`, `/api/settings` |  |
 | `lib/toolDisplay.ts` | 174 | DiffKind, DiffLine, ToolFact, LONG_ARGS, toolTitle, toolDetail, toolLineCount +6 |  |  |
 | `lib/types.ts` | 1305 | Confidence, FitCategory, Alignment, Placement, GpuInfo, DriveInfo, HardwareProfile +104 |  |  |
 | `lib/video.ts` | 73 | videoInputLabel, videoInputDescription, videoFrameCount, defaultKeyframeTimes, keyframeTimesProblem, collectionMissingFiles, collectionKeyframeOrigin +4 |  |  |

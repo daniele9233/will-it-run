@@ -4,65 +4,66 @@
 
 Read this first, then the card of the package you will touch. For symbols, lines and callers use `codegraph explore "<question>"`; for what happened before, `willitrun memory search`. Rules and commands are in `AGENTS.md`.
 
-225 Python files (55,655 lines) · 1121 public symbols · 201 HTTP routes · 23 tables · 69 test files (1449 tests) · 96 UI files (24,209 lines).
+238 Python files (60,639 lines) · 1194 public symbols · 215 HTTP routes · 27 tables · 71 test files (1479 tests) · 106 UI files (27,011 lines).
 
 ## Backend packages (`backend/src/agentfit/<name>/`)
 
 | Package | What it is | Files | Lines | Depends on | Card |
 |---|---|---:|---:|---|---|
-| `api` | Local HTTP API consumed by the desktop UI. | 9 | 2,913 | arena, benchmark, brain, catalog, clone, cloud, core, fit, hardware, imagegen, lmstudio, teams, workflows | `api.md` |
+| `api` | Local HTTP API consumed by the desktop UI. | 10 | 3,074 | arena, benchmark, brain, catalog, clone, cloud, core, fit, hardware, imagegen, lmstudio, teams, workflows | `api.md` |
 | `arena` | The Arena: reliability tests for models, checked by code and never by another model. | 51 | 9,607 | cloud, core, fit, workflows | `arena.md` |
-| `benchmark` | Local measurement | 1 | 237 | core, hardware, lmstudio | `benchmark.md` |
+| `benchmark` | Local speed measurement and the Benchmark suite: Blender 5.3, tool agents, vision, design and code. | 13 | 5,009 | cloud, core, hardware, lmstudio, workflows | `benchmark.md` |
 | `brain` | The Project Brain: the permanent memory of each project. | 13 | 3,097 | core | `brain.md` |
 | `catalog` | Discovery, search, classification, scoring | 8 | 1,658 | core, fit, hardware, lmstudio | `catalog.md` |
 | `clone` | Clone a site: an address in, a project on this PC out (ai-site-cloner, driven by the model the person chooses). | 20 | 7,584 | core, workflows | `clone.md` |
 | `cloud` | Cloud models (Claude, ChatGPT, DeepSeek, Gemini) next to the local ones. | 6 | 1,230 | core | `cloud.md` |
-| `core` | Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, events, paths, downloads, chat, runtime, i18n. | 42 | 7,760 | api, arena, benchmark, brain, catalog, clone, cloud, fit, hardware, imagegen, lmstudio, locales, teams, workflows | `core.md` |
+| `core` | Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, events, paths, downloads, chat, runtime, i18n. | 42 | 7,786 | api, arena, benchmark, brain, catalog, clone, cloud, fit, hardware, imagegen, lmstudio, locales, teams, workflows | `core.md` |
 | `fit` | Quantization tables, memory, speed, fit categories | 6 | 1,005 | core, hardware | `fit.md` |
 | `hardware` | Detection and the usable-memory budget | 6 | 1,029 | core | `hardware.md` |
 | `imagegen` | Image generation and editing through ComfyUI. | 37 | 8,477 | core, hardware | `imagegen.md` |
 | `lmstudio` | CLI wrapper, REST client, runtime | 6 | 1,368 | core, fit, hardware | `lmstudio.md` |
-| `locales` | Translation catalogs, keyed by the English text. | 3 | 1,136 |  | `locales.md` |
+| `locales` | Translation catalogs, keyed by the English text. | 3 | 1,161 |  | `locales.md` |
 | `teams` | AI team builder: specializations, roles, model assignment and resource planning. | 5 | 2,538 | catalog, cloud, core, fit, hardware, lmstudio, workflows | `teams.md` |
 | `workflows` | Workflow DSL, validator, LangGraph compiler and run manager. | 12 | 6,016 | brain, cloud, core, hardware, lmstudio, teams | `workflows.md` |
 
 ## Other cards
 
-- `api.md`: every HTTP route (then `api-arena.md`, `api-clone.md`, `api-cloud.md`, `api-image.md`, `api-lab.md`, `api-prompt.md`, `api-server.md`, `api-trellis.md`, `api-video.md`) · `db.md`: every table · `frontend.md`: every UI file, what it calls, the Rust shell · `tests.md`: every test file
+- `api.md`: every HTTP route (then `api-arena.md`, `api-benchmark.md`, `api-clone.md`, `api-cloud.md`, `api-image.md`, `api-lab.md`, `api-prompt.md`, `api-server.md`, `api-trellis.md`, `api-video.md`) · `db.md`: every table · `frontend.md`: every UI file, what it calls, the Rust shell · `tests.md`: every test file
 
 ## Documents (`docs/`)
 
 | File | Title | About |
 |---|---|---|
 | `3D_MASTER_PROMPTS.md` | Qwen3.5 3D Coder — two scene prompts | Prepared 2026-11-01 for Will It Run. |
-| `3D_STUDIO.md` | 3D: Microsoft TRELLIS.2 and comparison lab | At the owner's request, the earlier three-column layout is restored: gallery and Web export on the left, the model preview in the center, photo/gener… |
-| `AGENT_CONTEXT.md` | Working with an AI model on this code | How a model that is asked to change Will It Run learns, in a fresh session, what the software is, how it works and where to touch, without reading ev… |
+| `3D_STUDIO.md` | 3D: Microsoft TRELLIS.2 and comparison lab | At the owner's request, the earlier three-column layout is restored: gallery and Web export on the left, the model prev… |
+| `AGENT_CONTEXT.md` | Working with an AI model on this code | How a model that is asked to change Will It Run learns, in a fresh session, what the software is, how it works and wher… |
 | `ARCHITECTURE.md` | Architecture | Will It Run is three layers on one machine. |
 | `ARENA.md` | Arena | The Arena measures how **reliable** a model is. |
+| `BENCHMARK.md` | Benchmark suite | The **Benchmark** page is a professional capability suite. |
 | `CLONE.md` | Clone a site | An address in, a Next.js project on this PC out. |
 | `CLOUD.md` | Cloud models | Will It Run runs models on this PC through LM Studio. |
-| `DECISIONS.md` | Decisions | The Images studio offers KreaNoct V4 INT8. |
-| `DESIGN.md` | Design: file e dove vivono | Mappa dei file che determinano l'aspetto, il linguaggio visivo e i testi dell'interfaccia di **Will It Run**, con accanto le immagini delle schermate… |
+| `DECISIONS.md` | Decisions | The **Benchmark** page is a new capability suite, separate from the **Arena**, whose questions, verifiers, runs and lea… |
+| `DESIGN.md` | Design: file e dove vivono | Mappa dei file che determinano l'aspetto, il linguaggio visivo e i testi dell'interfaccia di **Will It Run**, con accan… |
 | `DEVELOPMENT.md` | Development | Working with a model on this code is described in [AGENT_CONTEXT.md](AGENT_CONTEXT.md). |
 | `HARDWARE_DETECTION.md` | Hardware detection | `willitrun hardware` and the Hardware page show the result. |
-| `HI3D_TRIAL.md` | Hi3D geometry comparison — 2026-11-03 | The owner authorized a real local TRELLIS.2 versus TRELLIS.2 + Hi3D comparison, then selected `Altalena sospesa tra cielo e mare.png` in the reposito… |
-| `IMAGE_STUDIO.md` | Images: ComfyUI as the engine | The desktop generation catalog offers **KreaNoct V4 INT8**. The wider model catalog and workflows described below document the engine and earlier ver… |
+| `HI3D_TRIAL.md` | Hi3D geometry comparison — 2026-11-03 | The owner authorized a real local TRELLIS.2 versus TRELLIS.2 + Hi3D comparison, then selected `Altalena sospesa tra cie… |
+| `IMAGE_STUDIO.md` | Images: ComfyUI as the engine | The desktop generation catalog offers **KreaNoct V4 INT8**. The wider model catalog and workflows described below docum… |
 | `LANGGRAPH.md` | LangGraph execution | How a [workflow definition](WORKFLOWS.md) becomes a running LangGraph. |
-| `LESSONS.md` | Lessons | Adding Strata's second Python control environment (3,541 files) under `D:\Models\Qwen4-Strata-512K` made `D:\Models` contain 10,376 files. |
+| `LESSONS.md` | Lessons | The HTML tasks in `benchmark/runner.py` call `design_runner.html_from_reply(answer)`, but `design.py` only imported hel… |
 | `LM_STUDIO.md` | LM Studio integration | LM Studio is Will It Run's model runtime. |
 | `LOCALIZATION.md` | Localization | Will It Run ships in English and Italian. |
-| `MEMORY.md` | Project Brain | Every project has a permanent memory: how it is built, what was decided, which files were changed and why, what went wrong and what fixed it. |
+| `MEMORY.md` | Project Brain | Every project has a permanent memory: how it is built, what was decided, which files were changed and why, what went wr… |
 | `MODEL_SCORING.md` | Model fit and scoring | Code: `backend/src/agentfit/fit` (fit) and `backend/src/agentfit/catalog/scoring.py` (score). |
-| `QWEN4_ANYFLOW.md` | Qwen4 and AnyFlow 2.0 on a 16 GB RTX GPU | Reviewed 2026-12-04 for Windows 11, RTX 4080 SUPER and 32 GB of system RAM. The GPU reported 16,376 MiB total and 14,878 MiB free during the hardware… |
-| `QWEN_3D_QUALITY.md` | Qwen 3D quality trial — 2026-11-01 | The owner requested a new, more detailed Japanese garden in the same stylized direction as Cloud Sanctuary, with research into the author's repositor… |
-| `RELEASING.md` | Releasing | Every new version of Will It Run is published as a [GitHub release](https://github.com/daniele9233/will-it-run/releases) with the installer and its S… |
+| `QWEN4_ANYFLOW.md` | Qwen4 and AnyFlow 2.0 on a 16 GB RTX GPU | Reviewed 2026-12-04 for Windows 11, RTX 4080 SUPER and 32 GB of system RAM. The GPU reported 16,376 MiB total and 14,87… |
+| `QWEN_3D_QUALITY.md` | Qwen 3D quality trial — 2026-11-01 | The owner requested a new, more detailed Japanese garden in the same stylized direction as Cloud Sanctuary, with resear… |
+| `RELEASING.md` | Releasing | Every new version of Will It Run is published as a [GitHub release](https://github.com/daniele9233/will-it-run/releases… |
 | `SCREENS.md` | Screenshots | Immagini di ogni schermata dell'app, a 1600×1000 (la finestra è 1440×900, quindi il layout è quello reale o più largo). |
 | `SECURITY.md` | Security | Will It Run runs local models that can call tools on your computer. |
 | `UNCENSORED_MODELS.md` | Uncensored and abliterated models | Will It Run is a local model manager. |
 | `VIDEO_STUDIO.md` | Video studio | The current desktop offers **MiniMax H3 FL2VA** for videos from text or keyframes. |
 | `WINDOWS.md` | Windows | Will It Run version 1 targets Windows 11 x64 and nothing else. |
 | `WORKFLOWS.md` | Workflows | A workflow is a graph of agents, human approval gates and conditional edges. |
-| `RELEASE_NOTES_<version>.md` | Release notes | One file per published version: 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6, 0.4.7, 0.4.8, 0.4.9, 0.4.10, 0.4.13, 0.4.14, 0.4.17, 0.4.20, 0.4.21, 0.4.22. |
+| `RELEASE_NOTES_<version>.md` | Release notes | One file per published version: 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6, 0.4.7, 0.4.8, 0.4.9, 0.4.10, 0.4.13, 0.4.14, 0.4.17, 0.4.20, 0.4.21, 0.4.22, 0.4.23. |
 
 ## Scripts (`scripts/`)
 

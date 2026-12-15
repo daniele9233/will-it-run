@@ -6,6 +6,7 @@ import { notify, onEvent, waitForCore } from "./lib/api";
 import { errorMessage } from "./lib/hooks";
 import { applyAppearance, useApp } from "./lib/store";
 import { ArenaPage } from "./pages/Arena";
+import { BenchmarkSuitePage } from "./pages/BenchmarkSuite";
 import { BenchmarksPage } from "./pages/Benchmarks";
 import { BrainPage } from "./pages/Brain";
 import { ChatPage } from "./pages/Chat";
@@ -105,6 +106,7 @@ export function App() {
       {page === "workflows" && <WorkflowsPage />}
       {page === "benchmarks" && <BenchmarksPage />}
       {page === "arena" && <ArenaPage />}
+      {page === "benchmark" && <BenchmarkSuitePage />}
       {page === "downloads" && <DownloadsPage />}
       {page === "images" && <ImagesPage />}
       {page === "videos" && <VideosPage />}

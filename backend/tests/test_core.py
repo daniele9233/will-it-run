@@ -24,9 +24,9 @@ def test_migrations_create_every_entity(db):
     expected = {"hardware_profile", "model_metadata", "installed_model", "benchmark", "download", "workflow", "team",
                 "workflow_run", "run_event", "model_usage", "tool_call", "approval", "kv", "schema_migrations",
                 "brain_project", "brain_memory", "brain_entity", "brain_edge", "arena_run", "arena_question", "arena_model", "arena_result",
-                "image_generation", "image_component"}
+                "image_generation", "image_component", "bench_session", "bench_model", "bench_task", "bench_result"}
     assert expected <= tables
-    assert db.schema_version() == 6
+    assert db.schema_version() == 7
 
 
 def test_migrations_are_idempotent(tmp_path):
@@ -35,7 +35,7 @@ def test_migrations_are_idempotent(tmp_path):
     first.kv_set("ns", "k", {"a": 1})
     first.close()
     second = Database(path)
-    assert second.migrate() == 6 and second.kv_get("ns", "k") == {"a": 1}
+    assert second.migrate() == 7 and second.kv_get("ns", "k") == {"a": 1}
     second.close()
 
 

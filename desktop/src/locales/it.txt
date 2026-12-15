@@ -2734,3 +2734,202 @@ Show changes ({n} lines) ||| Mostra modifiche ({n} righe)
 Hide changes ||| Nascondi modifiche
 
 × {n} ||| × {n}
+
+Model speed ||| Velocità modelli
+Model speed benchmark ||| Benchmark di velocità
+Open the Benchmark suite ||| Apri la suite Benchmark
+Blender 3D ||| Blender 3D
+Agents & tools ||| Agenti e strumenti
+Design & code ||| Design e codice
+Pausing ||| Pausa in corso
+Paused ||| In pausa
+Not run yet ||| Non ancora eseguita
+Passed ||| Superata
+Partly done ||| Parzialmente riuscita
+Needs your review ||| Da valutare
+This model cannot see pictures. ||| Questo modello non vede le immagini.
+This model is not marked as supporting tool calls. ||| Questo modello non è indicato come capace di chiamare strumenti.
+Blender was not found. Set it in the Benchmark settings. ||| Blender non è stato trovato. Impostalo nelle impostazioni di Benchmark.
+The browser engine is not ready: prepare it from the Clone a site page, or press Prepare browser in the settings. ||| Il motore del browser non è pronto: preparalo dalla pagina Clona un sito oppure premi Prepara browser nelle impostazioni.
+Node.js was not found. ||| Node.js non è stato trovato.
+FFmpeg is needed to sample the frames of a video. ||| Serve FFmpeg per campionare i fotogrammi di un video.
+The test asset could not be made. ||| Non è stato possibile creare l'immagine della prova.
+The time limit was reached. ||| È stato raggiunto il limite di tempo.
+The Blender script did not finish in time. ||| Lo script Blender non ha finito in tempo.
+The Blender script raised an error. ||| Lo script Blender ha generato un errore.
+No check passed. ||| Nessun controllo superato.
+All checks passed. ||| Tutti i controlli superati.
+Some checks passed. ||| Alcuni controlli sono stati superati.
+A person has to judge this result. ||| Questo risultato va valutato da una persona.
+The reply held no HTML. ||| La risposta non conteneva HTML.
+The reply held no code. ||| La risposta non conteneva codice.
+The tests did not run. ||| I test non sono stati eseguiti.
+The tests did not finish in time. ||| I test non hanno finito in tempo.
+The browser could not open the result. ||| Il browser non è riuscito ad aprire il risultato.
+No frames could be read from the video. ||| Non è stato possibile leggere fotogrammi dal video.
+The agent did not finish within its step budget. ||| L'agente non ha finito entro il numero di passi previsto.
+The run itself failed. ||| L'esecuzione stessa non è riuscita.
+Your visual vote ||| Il tuo voto visivo
+Remove the {n}-star vote ||| Togli il voto da {n} stelle
+Give {n} stars ||| Assegna {n} stelle
+Checked by: {method} ||| Controllato con: {method}
+Loading image… ||| Caricamento immagine…
+{n} objects ||| {n} oggetti
+{n} vertices ||| {n} vertici
+{n} materials ||| {n} materiali
+Save the .blend ||| Salva il .blend
+The script the model wrote ||| Lo script scritto dal modello
+Final answer ||| Risposta finale
+Save the step log ||| Salva il registro dei passi
+tool ||| strumento
+error ||| errore
+Screenshot of step {n} ||| Schermata del passo {n}
+Input image ||| Immagine di input
+Reference ||| Riferimento
+Desktop screenshot ||| Schermata desktop
+Desktop 1440 px ||| Desktop 1440 px
+Mobile screenshot ||| Schermata mobile
+Mobile 390 px ||| Mobile 390 px
+External requests: {list} ||| Richieste esterne: {list}
+Close preview ||| Chiudi anteprima
+Open interactive preview ||| Apri anteprima interattiva
+Mobile ||| Mobile
+Interactive preview ||| Anteprima interattiva
+The HTML the model wrote ||| L'HTML scritto dal modello
+Save the HTML ||| Salva l'HTML
+The code the model wrote ||| Il codice scritto dal modello
+Test output ||| Output dei test
+Not run yet. ||| Non ancora eseguita.
+Use the stars above to score this result yourself. ||| Usa le stelle qui sopra per dare tu un voto a questo risultato.
+The vote was not saved ||| Il voto non è stato salvato
+This session has no tasks. ||| Questa sessione non ha prove.
+Test ||| Prova
+About {m} minutes' budget per model ||| Circa {m} minuti di tempo per modello
+What this test asks ||| Cosa chiede questa prova
+Vote 1 to 5 stars what you see: the result's score is the mean of the automatic checks and your vote, when both exist. ||| Vota da 1 a 5 stelle quello che vedi: il punteggio del risultato è la media dei controlli automatici e del tuo voto, quando ci sono entrambi.
+Local ||| Locale
+Automatic {value} ||| Automatico {value}
+with your vote ||| con il tuo voto
+Model answer ||| Risposta del modello
+{done} of {total} tests have a result ||| {done} di {total} prove hanno un risultato
+Live watch is on: the browser and Blender windows open on this PC while their tests run. ||| La visione dal vivo è attiva: durante le prove si aprono su questo PC le finestre del browser e di Blender.
+Opens the browser and Blender windows on this PC so you can watch the model work. ||| Apre su questo PC le finestre del browser e di Blender per vedere il modello al lavoro.
+Replay ||| Riproduzione
+Step {n} of {total} ||| Passo {n} di {total}
+Play replay ||| Avvia la riproduzione
+Pause replay ||| Metti in pausa la riproduzione
+Previous step ||| Passo precedente
+Next step ||| Passo successivo
+Pausing: the current test stops and is rerun on resume. Tests already done are kept. ||| Pausa: la prova corrente si ferma e viene ripetuta alla ripresa. Le prove già fatte vengono conservate.
+tests with a result ||| prove con un risultato
+Finishing: {task} ||| In chiusura: {task}
+Working on: {task} ||| Al lavoro su: {task}
+Waiting for the first step… ||| In attesa del primo passo…
+Live steps ||| Passi in diretta
+Steps appear here as the model calls its tools. The complete replay is kept with each result. ||| I passi compaiono qui mentre il modello chiama gli strumenti. La riproduzione completa resta con ogni risultato.
+Live screenshot ||| Schermata in diretta
+Skipped, not counted. ||| Saltata, non conteggiata.
+Enlarge ||| Ingrandisci
+Browser ||| Browser
+Node.js ||| Node.js
+Python ||| Python
+At most {n} custom inputs. ||| Al massimo {n} input personalizzati.
+{name} is larger than {mb} MB. ||| {name} supera {mb} MB.
+Could not read {name}. ||| Non è stato possibile leggere {name}.
+The session did not start ||| La sessione non è partita
+This is a long session: a full run can take hours. Each test is saved as soon as it ends, so you can pause, stop or close the app and resume later. ||| È una sessione lunga: un giro completo può durare ore. Ogni prova viene salvata appena finisce, così puoi mettere in pausa, fermare o chiudere l'app e riprendere dopo.
+One at a time, the same tasks for every model · up to {n} ||| Uno alla volta, le stesse prove per ogni modello · fino a {n}
+No installed models were found. Install one in LM Studio first. ||| Nessun modello installato trovato. Installane uno in LM Studio.
+loaded now ||| caricato ora
+Allow cloud models ||| Consenti modelli cloud
+Cloud models send the task content to their provider and are paid by the answer. ||| I modelli cloud inviano il contenuto delle prove al fornitore e si pagano a risposta.
+Unload the models LM Studio holds ||| Scarica i modelli che LM Studio tiene in memoria
+LM Studio already holds {n} model(s). They have to be unloaded to test one at a time. ||| LM Studio ha già {n} modello/i in memoria. Vanno scaricati per testarne uno alla volta.
+Tests ||| Prove
+Clear this area ||| Deseleziona quest'area
+Select this area ||| Seleziona quest'area
+up to {m} min ||| fino a {m} min
+Open settings ||| Apri impostazioni
+Blender tasks will be skipped: set the executable of Blender 5.3 in the Benchmark settings. ||| Le prove Blender verranno saltate: imposta l'eseguibile di Blender 5.3 nelle impostazioni di Benchmark.
+Tests that open a browser will be skipped until the browser engine and Chrome or Edge are ready. ||| Le prove che aprono un browser verranno saltate finché il motore del browser e Chrome o Edge non sono pronti.
+Node.js was not found: the JavaScript test will be skipped. ||| Node.js non è stato trovato: la prova JavaScript verrà saltata.
+{names} cannot see pictures: vision tests will be skipped for it. ||| {names} non vedono le immagini: per loro le prove di visione verranno saltate.
+{names} is not marked as supporting tool calls: agent tests will be skipped for it. ||| {names} non è indicato come capace di chiamare strumenti: per loro le prove agente verranno saltate.
+FFmpeg was not found: uploaded videos will be skipped. ||| FFmpeg non è stato trovato: i video caricati verranno saltati.
+The built-in vision tests make their screenshots with the browser engine. ||| Le prove di visione integrate creano le loro schermate con il motore del browser.
+Your own images and videos ||| Le tue immagini e i tuoi video
+Optional · judged by you unless you give the expected answer ||| Facoltativo · valutato da te, a meno che tu non indichi la risposta attesa
+Add images or videos ||| Aggiungi immagini o video
+Up to {n} files, {mb} MB each. ||| Fino a {n} file, {mb} MB ciascuno.
+Photos, screenshots or short clips are sent to the vision models as they are. A video is sampled at six timestamps. ||| Foto, schermate o brevi clip vengono inviate ai modelli di visione così come sono. Un video viene campionato in sei istanti.
+Task title ||| Titolo della prova
+Expected answer (optional) ||| Risposta attesa (facoltativa)
+Leave empty to score it with your stars. ||| Lascia vuoto per votarla con le stelle.
+e.g. blue door ||| es. porta blu
+Question about this file ||| Domanda su questo file
+Describe what is shown and point out anything important or wrong. ||| Descrivi cosa si vede e segnala qualsiasi cosa importante o sbagliata.
+Run settings ||| Impostazioni di esecuzione
+Title (optional) ||| Titolo (facoltativo)
+e.g. Qwen vs Gemma ||| es. Qwen vs Gemma
+Time multiplier ||| Moltiplicatore di tempo
+1 = the task's own limit ||| 1 = il limite della prova
+Live watch ||| Visione dal vivo
+Start the session ||| Avvia la sessione
+{n} tests × {m} models = {k} results ||| {n} prove × {m} modelli = {k} risultati
+budget up to {duration} ||| tempo massimo {duration}
+Another run (Arena, a workflow or a Benchmark session) is working. Wait for it or stop it. ||| Un'altra esecuzione (Arena, un workflow o una sessione Benchmark) è in corso. Aspetta o fermala.
+Areas ||| Aree
+Overall ||| Totale
+Your vote ||| Il tuo voto
+Time ||| Tempo
+The overall score is the mean of the area scores; a test counts only in its area. Your stars are half of a result's score; a test skipped because the model or a tool cannot do it is left out, not counted as a failure. ||| Il punteggio totale è la media dei punteggi delle aree; una prova conta solo nella sua area. Le tue stelle sono metà del punteggio di un risultato; una prova saltata perché il modello o uno strumento non la può fare resta fuori e non si conta come fallimento.
+{n} tasks ||| {n} prove
+The action did not work ||| L'azione non ha funzionato
+suite {version} ||| suite {version}
+Stop now ||| Ferma subito
+Reload ||| Ricarica
+Delete for good ||| Elimina definitivamente
+Delete this session and every render, screenshot and file it made? ||| Eliminare questa sessione e ogni render, schermata e file che ha prodotto?
+LM Studio holds models that must be unloaded to test one at a time. Agree to unload them and continue? ||| LM Studio tiene in memoria dei modelli che vanno scaricati per testarne uno alla volta. Accetti di scaricarli e continuare?
+The browser engine is not ready: tests that need it will be skipped until it is prepared. ||| Il motore del browser non è pronto: le prove che lo richiedono verranno saltate finché non viene preparato.
+Live ||| In diretta
+Settings saved ||| Impostazioni salvate
+Blender {version} is ready. ||| Blender {version} è pronto.
+No Blender is set: its tasks will be skipped. ||| Nessun Blender impostato: le sue prove verranno saltate.
+Settings not saved ||| Impostazioni non salvate
+Preparing the browser engine ||| Preparazione del motore del browser
+It is installed in the app's own folder. The page updates while it works. ||| Viene installato nella cartella dell'app. La pagina si aggiorna mentre lavora.
+The browser engine could not be prepared ||| Non è stato possibile preparare il motore del browser
+Benchmark settings ||| Impostazioni Benchmark
+What the tests may use on this PC. A missing tool skips its tests; it never counts as a failed model. ||| Cosa possono usare le prove su questo PC. Uno strumento mancante fa saltare le sue prove; non viene mai contato come modello fallito.
+Blender 5.3 ||| Blender 5.3
+Blender executable ||| Eseguibile Blender
+For example C:\Program Files\Blender Foundation\Blender 5.3\blender.exe ||| Ad esempio C:\Program Files\Blender Foundation\Blender 5.3\blender.exe
+Blender {version} ready ||| Blender {version} pronto
+Found Blender {version}, not 5.3 ||| Trovato Blender {version}, non 5.3
+Not found ||| Non trovato
+The saved path is not a file any more. ||| Il percorso salvato non è più un file.
+Scripts run in background mode (--background --factory-startup) and are stopped at the task's time limit. The tool is found automatically when the setting is empty. ||| Gli script girano in modalità sfondo (--background --factory-startup) e vengono fermati al limite di tempo della prova. Lo strumento si trova da solo quando l'impostazione è vuota.
+Browser engine ||| Motore del browser
+Not ready ||| Non pronto
+neither Chrome nor Edge found ||| né Chrome né Edge trovati
+Prepare browser ||| Prepara browser
+Browser engine setup ||| Preparazione del motore del browser
+The same engine the site cloner uses (Playwright core driving the Chrome or Edge on this PC). It is kept in the app's folder; no browser is downloaded. ||| Lo stesso motore che usa il clonatore di siti (Playwright core che guida Chrome o Edge su questo PC). È tenuto nella cartella dell'app; nessun browser viene scaricato.
+Other tools ||| Altri strumenti
+FFmpeg is used only to sample uploaded videos into frames. Python and Node run the generated code in a child process and compare what it returns with hidden checks kept in the app. ||| FFmpeg serve solo a campionare i video caricati in fotogrammi. Python e Node eseguono il codice generato in un processo figlio e confrontano ciò che restituisce con i controlli nascosti tenuti nell'app.
+This page is for the Benchmark suite only. The Arena has its own tests and is not changed. ||| Questa pagina è solo per la suite Benchmark. L'Arena ha le sue prove e non viene cambiata.
+A professional suite: Blender 5.3, an agent that drives the browser and tools, vision on screenshots, frame sequences and your own media, and design and code rendered in a real browser. Each session can take hours; results and your votes are kept as you go. The Arena is unchanged. ||| Una suite professionale: Blender 5.3, un agente che guida browser e strumenti, visione su schermate, sequenze di fotogrammi e i tuoi media, e design e codice aperti in un browser vero. Ogni sessione può durare ore; risultati e voti vengono conservati mentre procedi. L'Arena resta invariata.
+New session… ||| Nuova sessione…
+A run is working: {id} ||| Un'esecuzione è in corso: {id}
+No sessions yet ||| Ancora nessuna sessione
+Choose the models and the tasks: the Benchmark suite will make the renders, screenshots and replays for you to compare. ||| Scegli i modelli e le prove: la suite Benchmark produrrà render, schermate e riproduzioni da confrontare.
+Some tests are missing, failed to load or ended with a technical error. Resume retries only those; results already kept are not repeated. ||| Alcune prove mancano, non sono state caricate o si sono concluse con un errore tecnico. Riprendi riprova solo quelle; i risultati già conservati non vengono ripetuti.
+Waiting ||| In attesa
+Tool agent ||| Agente con strumenti
+Headless browser ||| Browser headless
+Chromium via Playwright ||| Chromium tramite Playwright
+Python tests in a separate process ||| Test Python in un processo separato
+Node tests in a separate process ||| Test Node in un processo separato
+Not run ||| Non eseguito
+An area without a score (nothing ran or every test was skipped) is drawn at the centre with a dashed line; it is not a real zero. ||| Un'area senza punteggio (non è stata eseguita o tutte le prove sono state saltate) è disegnata al centro con una linea tratteggiata; non è uno zero reale.

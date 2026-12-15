@@ -15,7 +15,7 @@ Will It Run core (Python)        backend/src/agentfit
   +-- catalog/      discovery, search, classification, scoring
   +-- lmstudio/     CLI wrapper, REST client, runtime
   +-- downloads.py  disk-safety gate and download manager
-  +-- benchmark/    local measurement
+  +-- benchmark/    local speed measurement and the Benchmark suite: Blender 5.3, tool agents, vision, design and code (see BENCHMARK.md)
   +-- arena/        reliability tests: the question bank, the verifiers, the runner, scores, reports (see ARENA.md)
   +-- teams/        roles, specializations, team builder, resource optimizer
   +-- workflows/    YAML DSL, validator, LangGraph compiler, tools, run manager
@@ -87,7 +87,8 @@ Attribution is in file headers and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTIC
 ## Data model
 
 SQLite tables (`migrations/0001_initial.sql`): `hardware_profile`, `model_metadata`,
-`installed_model`, `benchmark`, `arena_run`, `arena_question`, `arena_model`, `arena_result`, `download`, `workflow`, `team`, `workflow_run`,
+`installed_model`, `benchmark`, `arena_run`, `arena_question`, `arena_model`, `arena_result`, `bench_session`, `bench_model`, `bench_task`,
+`bench_result`, `download`, `workflow`, `team`, `workflow_run`,
 `run_event`, `model_usage`, `tool_call`, `approval`, plus `kv` for JSON caches and
 `schema_migrations`.
 

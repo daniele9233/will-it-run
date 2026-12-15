@@ -19,14 +19,12 @@ Will It Run is a Windows 11 desktop application. Everything runs on your machine
 account, no API key, no telemetry. If you want, it can also use Claude, ChatGPT, DeepSeek or
 Gemini with your own API key, wherever a local model can go.
 
-## Version 0.4.21
+## Version 0.4.23
 
 [Download Will It Run for Windows](https://github.com/daniele9233/will-it-run/releases/latest).
-The [0.4.21 release notes](docs/RELEASE_NOTES_0.4.21.md) cover the active Images
-and Videos model lists, the optional MiniMax H3 LiteCa mode, and the retirement
-of the other studio profiles from the desktop controls.
-
-## What it does
+The [0.4.23 release notes](docs/RELEASE_NOTES_0.4.23.md) add the **Benchmark** suite
+(Blender 5.3, tool agents, vision, design and code) beside the Arena, with visual
+Gallery, ranking and human votes.## What it does
 
 | | |
 |---|---|
@@ -36,7 +34,8 @@ of the other studio profiles from the desktop controls.
 | **Model files** | Every file of a repository with its own Will It Run score and the quality its quantization keeps (published llama.cpp measurements), so any of them can be chosen knowingly. |
 | **Downloads** | The models already on this PC, with size, speed and fit. Exact file, size and hash before anything starts. A download that would breach the disk reserve is refused, with alternatives. Pause, resume, stop, retry, and a folder of your choice per download. |
 | **Guide** | A built-in guide for people new to local AI: how it works, what the verdicts and words mean, and a "?" next to the terms that need it. Interface in Italian and English, with zoom. |
-| **Benchmarks** | Measures load time, time to first token, tokens/sec, VRAM, RAM and GPU utilization on your PC. Measured numbers replace estimates everywhere. |
+| **Model speed** | Opens the older Benchmarks page: measures load time, time to first token, tokens/sec, VRAM, RAM and GPU utilization on your PC. Measured numbers replace estimates everywhere. |
+| **Benchmark suite** | A professional, visual and agentic test suite, separate from the Arena: models write Blender 5.3 scripts whose scene is rendered from three angles; an agent drives a real browser, edits sandboxed files and calls tools; vision reads screenshots, charts, invoices, video frames and your own photos or videos; design and code open generated pages in a browser and run generated code against hidden tests. Results stay side by side in the Gallery with 1-5 star visual votes, and the Ranking shows a radar and scores per area. |
 | **Arena** | Puts models, one at a time, through the same questions, each with an answer that **code** can check: facts, math, logic, code that is run, SQL, Terraform, Ansible, documents, PDFs, pictures, JSON, tool calls, questions that cannot be answered, orders hidden in a text. Nothing is judged by another model; what no code can judge is shown as *not evaluated*, never as wrong. Leaderboard with confidence intervals, a matrix of every question, a duel between two models, a report of every question with what each model answered, side by side, models tested in separate challenges put side by side when they asked the same questions, reports in HTML, Markdown, CSV and JSON, and every run records the suite version, the seed and the sampling so it can be repeated. See [docs/ARENA.md](docs/ARENA.md). |
 | **AI teams** | Pick specializations or describe a team. Will It Run generates the agents, assigns the *fewest* models that cover them, and plans loading so the peak fits your VRAM. The plan says which model does which job, role by role, and any role can be given a different one. |
 | **Workflows** | YAML definition, validator, LangGraph compiler. A visual node editor. Human approval gates, conditional edges, bounded loops, structured outputs, tools. |

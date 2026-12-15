@@ -50,3 +50,11 @@ Never edit a migration that was applied: add the next number. Columns as written
   columns: id TEXT PRIMARY KEY, created_at TEXT, model_key TEXT, template TEXT, prompt TEXT, negative TEXT, width INTEGER, height INTEGER, seed INTEGER, steps INTEGER, cfg REAL, sampler TEXT, scheduler TEXT, loras TEXT, file_name TEXT, bytes INTEGER, elapsed_seconds REAL, prompt_id TEXT, status TEXT
 - **image_component** (`0006_image_components.sql`): Image components: one row per file (or custom node) a model needs.
   columns: id TEXT PRIMARY KEY, role TEXT, file_name TEXT, folder TEXT, path TEXT, size_bytes INTEGER, sha256 TEXT, status TEXT, source_json TEXT, licence TEXT, installed_at TEXT, verified_at TEXT, error TEXT
+- **bench_session** (`0007_benchmark_suite.sql`): The Benchmark suite: long sessions that test models on 3D work, agents, vision and design.
+  columns: id TEXT PRIMARY KEY, title TEXT, status TEXT, created_at TEXT, started_at TEXT, finished_at TEXT, settings_json TEXT, environment_json TEXT, total INTEGER, done INTEGER, note TEXT
+- **bench_model** (`0007_benchmark_suite.sql`)
+  columns: session_id TEXT, model_key TEXT, label TEXT, cloud INTEGER, vision INTEGER, tool_use INTEGER, status TEXT, error TEXT, context_granted INTEGER, load_seconds REAL, started_at TEXT, finished_at TEXT, info_json TEXT, position INTEGER
+- **bench_task** (`0007_benchmark_suite.sql`)
+  columns: session_id TEXT, task_key TEXT, position INTEGER, area TEXT, kind TEXT, title TEXT, prompt TEXT, spec_json TEXT, timeout_s INTEGER
+- **bench_result** (`0007_benchmark_suite.sql`)
+  columns: session_id TEXT, model_key TEXT, task_key TEXT, status TEXT, score REAL, auto_score REAL, manual_vote INTEGER, manual_note TEXT, verdict_json TEXT, answer TEXT, artifacts_json TEXT, log_json TEXT, duration_s REAL, error TEXT, created_at TEXT, updated_at TEXT

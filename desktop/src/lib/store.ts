@@ -13,6 +13,7 @@ export type PageId =
   | "workflows"
   | "benchmarks"
   | "arena"
+  | "benchmark"
   | "downloads"
   | "images"
   | "videos"

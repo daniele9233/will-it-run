@@ -1,5 +1,27 @@
 # Lessons
 
+## 2026-12-15 - The design runner needs `design.html_from_reply`
+
+The HTML tasks in `benchmark/runner.py` call `design_runner.html_from_reply(answer)`, but
+`design.py` only imported helpers from `exec.py` and never exposed `html_from_reply`; every
+design HTML task ended in `AttributeError` during the first real Benchmark session. Keep a
+thin wrapper on `design.py` (ruff treats a plain re-export as an unused import) and a test
+that calls `design.html_from_reply` directly.
+
+## 2026-12-15 - A new migration and new route files touch tests outside the feature
+
+The Benchmark suite added `0007_benchmark_suite.sql` and `api/benchmark_routes.py`, so the
+full suite failed in two places that look unrelated: `tests/test_core.py` pins
+`schema_version() == 6` and the expected table names, and `test_context_map.py` compares the
+routes the app serves with the routes `scripts/build_context.py` reads. Add the new tables and
+bump the pinned schema version whenever a migration is added.
+
+`build_context.py` only sees files git knows (`git ls-files --cached`). An untracked new module
+is invisible to the map and to the route test, which then reports every route in that file as
+"served but not in the map". Stage new files (or mark them intent-to-add) before running
+`python scripts/build_context.py` or `scripts/check.py`; after the commit they are tracked and
+CI sees them.
+
 ## 2026-12-15 — LM Studio/Bionic stops indexing over 7000 entries
 
 Adding Strata's second Python control environment (3,541 files) under

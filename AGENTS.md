@@ -24,6 +24,7 @@ A Windows 11 desktop app (Tauri shell, React UI, Python core) that tells a perso
 | Catalog, downloads, LM Studio | `catalog/`, `downloads.py`, `lmstudio/` | `docs/LM_STUDIO.md` |
 | Workflows, teams, model gateway | `workflows/`, `teams/` | `docs/WORKFLOWS.md`, `docs/LANGGRAPH.md` |
 | The Arena (reliability tests) | `arena/` | `docs/ARENA.md` |
+| The Benchmark suite (Blender, agents, vision, design/code) | `benchmark/`, `api/benchmark_routes.py` | `docs/BENCHMARK.md` |
 | Images (ComfyUI) | `imagegen/` | `docs/IMAGE_STUDIO.md` |
 | Project Brain (memory) | `brain/` | `docs/MEMORY.md` |
 | Clone a site, cloud models | `clone/`, `cloud/` | `docs/CLONE.md`, `docs/CLOUD.md` |

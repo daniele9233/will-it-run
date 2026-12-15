@@ -103,6 +103,10 @@ const commands = {
     }
     state.context = await state.browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: "no-preference", serviceWorkers: "block", locale: a.locale || undefined, userAgent });
     state.page = await state.context.newPage();
+    // Live watch: a visible window comes to the foreground so the person can follow the clicks.
+    if (a.headless === false) {
+      try { await state.page.bringToFront(); } catch (_) { /* not fatal: the page still works */ }
+    }
     watch(state.page);
     return { version: state.browser.version() };
   },
@@ -194,6 +198,16 @@ const commands = {
     await target(state.page, a).hover({ timeout: 8000 });
     await sleep(500);
     return { ok: true };
+  },
+
+  // Type into a field: a selector or a visible label; the typed text is in `value`.
+  async fill(a) {
+    const field = a.selector
+      ? state.page.locator(a.selector).first()
+      : state.page.getByLabel(String(a.text ?? ""), { exact: false }).first();
+    await field.fill(String(a.value ?? ""), { timeout: 8000 });
+    await sleep(250);
+    return { ok: true, value: String(a.value ?? "").slice(0, 200) };
   },
 
   async press(a) {

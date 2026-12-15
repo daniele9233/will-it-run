@@ -1,5 +1,40 @@
 # Decisions
 
+## 2026-12-15 — A Benchmark suite beside the Arena, scored by checks and by the person
+
+The **Benchmark** page is a new capability suite, separate from the **Arena**, whose questions,
+verifiers, runs and leaderboard are untouched. The older **Benchmarks** page (measured speed,
+load time and VRAM on this PC; its sidebar entry now reads **Model speed**) also stays. The new
+section reuses the Arena's model gateway
+(one model at a time, confirmed unload, confirmed cloud spend) but refuses to start while an
+Arena or workflow run is working. It has four areas and 20 tasks: four Blender 5.3 scripts,
+five tool-agent tasks (local shop browser, support form fill, sandboxed DNS files, SQLite +
+local HTTP API, and an opt-in YouTube task), six vision tasks (five with known fixture truth
+and a human-judged visual-defects review), and five design/code tasks
+(three HTML pages rendered in a real browser, and Python/JavaScript whose code runs in a
+child process while the checks and expected values stay in the parent).
+
+No model judges anything. Code checks only what it can prove (scene statistics, renders, file
+fixtures, DOM and console, hidden tests, IoU of a box, exact expected text); the person gives
+1–5 stars for what should be looked at. When both exist the effective score is their mean;
+skipped tasks (model cannot see, tool missing) are left out, never failed. The Gallery is the
+primary result: renders, screenshots, agent steps and images with boxes are shown side by side,
+and a vote updates the report, ranking and radar immediately. Each result is committed to
+`bench_result` when it ends, so a paused, stopped or crashed session keeps its work; resume
+re-runs only missing tests (and technical errors). The Blender driver starts from an empty
+factory scene, saves the `.blend` before adding helper cameras/lights, renders perspective,
+wireframe and top views, and refuses subprocesses, sockets and writes outside the attempt
+folder; that guard is not a security sandbox and the code says so. The browser is the clone
+engine's Playwright host, injected through `BrowserEnv` so `benchmark` does not import `clone`;
+the helper gained a `fill` command for the agent. Agent DNS/API/SQL tasks use fixtures only and
+never touch the real PC network or data. With **Live watch** on, Blender runs without
+`--background` (a visible window the driver closes after writing the result) and the visible
+browser page is brought to the foreground, so the person can watch the work on this PC. The
+Gallery's agent replay is an in-app player over the recorded step screenshots (play, pause,
+prev/next, scrub) rather than an encoded video, so it works with no FFmpeg. A browser agent
+that reaches its time limit saves a best-effort screenshot of the page before the browser is
+closed.
+
 ## 2026-12-14 — Active models in the desktop studios
 
 The Images studio offers KreaNoct V4 INT8. The desktop video API offers MiniMax H3

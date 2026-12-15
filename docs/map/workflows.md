@@ -5,8 +5,8 @@
 Workflow DSL, validator, LangGraph compiler and run manager.
 
 - Depends on: `brain`, `cloud`, `core`, `hardware`, `lmstudio`, `teams`
-- Used by: `api`, `arena`, `clone`, `core`, `teams`
-- Tests that import it: `test_api.py`, `test_arena_api.py`, `test_arena_quants.py`, `test_arena_runner.py`, `test_autotune_and_sources.py`, `test_brain.py`, `test_clone.py`, `test_clone_dna.py`, `test_clone_mirror.py`, `test_clone_mirror_api.py`, `test_clone_mirror_verify.py`, `test_clone_picture.py`, `test_clone_replica.py`, `test_clone_study.py`, `test_cloud.py`, `test_followups.py`, `test_gateway.py`, `test_github.py`, `test_i18n.py`, `test_model_quirks.py`, `test_strata_blender.py`, `test_streaming.py`, `test_teams.py`, `test_tool_loop_guards.py`, `test_verification.py`, `test_workflows.py`
+- Used by: `api`, `arena`, `benchmark`, `clone`, `core`, `teams`
+- Tests that import it: `test_api.py`, `test_arena_api.py`, `test_arena_quants.py`, `test_arena_runner.py`, `test_autotune_and_sources.py`, `test_benchmark_api.py`, `test_brain.py`, `test_clone.py`, `test_clone_dna.py`, `test_clone_mirror.py`, `test_clone_mirror_api.py`, `test_clone_mirror_verify.py`, `test_clone_picture.py`, `test_clone_replica.py`, `test_clone_study.py`, `test_cloud.py`, `test_followups.py`, `test_gateway.py`, `test_github.py`, `test_i18n.py`, `test_model_quirks.py`, `test_strata_blender.py`, `test_streaming.py`, `test_teams.py`, `test_tool_loop_guards.py`, `test_verification.py`, `test_workflows.py`
 
 | File | Lines | What it is | Public symbols | Tests |
 |---|---:|---|---|---|
@@ -15,7 +15,7 @@ Workflow DSL, validator, LangGraph compiler and run manager.
 | `workflows/conditions.py` | 170 | A small, safe expression language for edge conditions. | **ConditionError**, tokenize(), evaluate(), check_syntax() | test_workflows.py |
 | `workflows/dsl.py` | 268 | Workflow DSL: the declarative definition a workflow is authored in. | **LoadingPolicy**, **Escalation**, **WorkflowMeta**, **ModelSlot**, **AgentDef**, **CheckDef**, **ApprovalDef**, **EdgeDef**, **WorkflowDef** +2 more | test_autotune_and_sources.py, test_brain.py, test_clone.py +10 |
 | `workflows/model_manager.py` | 1009 | The model gateway: every model call of a workflow run goes through it. | **ModelLoadError**, **VramReading**, **GatewayOptions**, **MemoryProfile**, **ProfileStore**, **MemoryProfileStore**, **Lease**, **ModelManager**, nvidia_vram_probe() +2 more | test_api.py, test_arena_quants.py, test_arena_runner.py +6 |
-| `workflows/runner.py` | 546 | Run manager: executes compiled workflows, streams events, handles approvals. | **RunError**, **PendingApproval**, **RunRecord**, **RunManager** | test_api.py, test_arena_api.py, test_autotune_and_sources.py +13 |
+| `workflows/runner.py` | 546 | Run manager: executes compiled workflows, streams events, handles approvals. | **RunError**, **PendingApproval**, **RunRecord**, **RunManager** | test_api.py, test_arena_api.py, test_autotune_and_sources.py +14 |
 | `workflows/schemas.py` | 426 | Structured outputs exchanged between agents. | **TaskBrief**, **PlanStep**, **Plan**, **ArchitectureDesign**, **FileChange**, **CodeChange**, **TestReport**, **Finding**, **CodeReview** +38 more | test_streaming.py, test_verification.py, test_workflows.py |
 | `workflows/sources.py` | 210 | Where a run works: a folder of the user's, or a copy of a GitHub repository. | **SourceError**, **Checkout**, **Place**, parse_github(), checkout(), resolve(), earlier_work(), user_folder() | test_autotune_and_sources.py, test_github.py |
 | `workflows/store.py` | 112 | Persistence for workflows: built-in templates plus user workflows in SQLite. | **WorkflowInfo**, **WorkflowStore** | test_verification.py |

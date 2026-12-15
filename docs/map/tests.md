@@ -22,6 +22,8 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_arena_verifiers_data.py` | 23 | The verifiers that read structure: JSON, tool calls, enterprise documents, puzzles. | arena |
 | `test_arena_verifiers_text.py` | 25 | The verifiers that read prose: short answers, numbers, choices, format rules, honesty, injections. | arena |
 | `test_autotune_and_sources.py` | 26 | Automatic context for a model, conversations that outgrow it, and where a run works. | core, lmstudio, workflows |
+| `test_benchmark_api.py` | 11 | The Benchmark suite over HTTP and through its runner on a fake runtime: a full short session, the report, the person's vote, pause/stop when idle, th… | api, benchmark, core, lmstudio, workflows |
+| `test_benchmark_suite.py` | 19 | The Benchmark suite without a GPU, a Blender or a browser: the catalogue, the readers, the fixtures, the code verifier, the vision checks, the scorin… | benchmark, core |
 | `test_brain.py` | 54 | The Project Brain: storage, search by meaning, words and graph, the project map, what a run records and what it is given. | api, brain, core, lmstudio, workflows |
 | `test_catalog.py` | 35 |  | catalog, core, fit, hardware, lmstudio |
 | `test_clone.py` | 60 | The site cloner: the kit, the agent's tools, the workflow, the question to the person and the studies. | brain, clone, cloud, core, workflows |
@@ -76,4 +78,4 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_video_setup.py` | 11 | Verified, resumable video model setup and graph progress, using HTTP fakes, never GPU or owner data. | core, imagegen |
 | `test_workflows.py` | 77 | Workflow DSL, validator, tools and the LangGraph engine. | core, teams, workflows |
 
-Front-end tests: `lib/arena.test.ts`, `lib/brainGraph.test.ts`, `lib/cloneSite.test.ts`, `lib/dna.test.ts`, `lib/format.test.ts`, `lib/hooks.test.ts`, `lib/i18n.test.ts`, `lib/imageSampling.test.ts`, `lib/imageSave.test.ts`, `lib/imageView.test.ts`, `lib/layout.test.ts`, `lib/liveRun.test.ts`, `lib/masterPrompts.test.ts`, `lib/mirror.test.ts`, `lib/modelFilters.test.ts`, `lib/models.test.ts`, `lib/runSource.test.ts`, `lib/toolDisplay.test.ts`, `lib/video.test.ts`, `lib/videoSave.test.ts`, `lib/workflow.test.ts`
+Front-end tests: `lib/arena.test.ts`, `lib/benchmark.test.ts`, `lib/brainGraph.test.ts`, `lib/cloneSite.test.ts`, `lib/dna.test.ts`, `lib/format.test.ts`, `lib/hooks.test.ts`, `lib/i18n.test.ts`, `lib/imageSampling.test.ts`, `lib/imageSave.test.ts`, `lib/imageView.test.ts`, `lib/layout.test.ts`, `lib/liveRun.test.ts`, `lib/masterPrompts.test.ts`, `lib/mirror.test.ts`, `lib/modelFilters.test.ts`, `lib/models.test.ts`, `lib/runSource.test.ts`, `lib/toolDisplay.test.ts`, `lib/video.test.ts`, `lib/videoSave.test.ts`, `lib/workflow.test.ts`

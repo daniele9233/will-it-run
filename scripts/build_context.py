@@ -557,7 +557,7 @@ def build_files() -> dict[str, str]:
         text = re.sub(r"```.*?```", "", text, flags=re.S)
         blocks = [b.strip() for b in re.sub(r"^#.*$", "", text, flags=re.M).split("\n\n") if b.strip()]
         body = next((b for b in blocks if not b.startswith(("|", "-", "*", "<", ">"))), "")
-        lines.append(f"| `{path.name}` | {cell(title)} | {cell(sentence(body, 150))} |")
+        lines.append(f"| `{path.name}` | {cell(title)} | {cell(sentence(body, 120))} |")
     if release_notes:
         versions = [name for _, name in sorted(release_notes)]
         lines.append(f"| `RELEASE_NOTES_<version>.md` | Release notes | One file per published version: {cell(', '.join(versions))}. |")
@@ -566,7 +566,7 @@ def build_files() -> dict[str, str]:
         if path.name.startswith("_"):
             continue
         try:
-            doc = sentence(ast.get_docstring(ast.parse(path.read_text(encoding="utf-8-sig"))), 150)
+            doc = sentence(ast.get_docstring(ast.parse(path.read_text(encoding="utf-8-sig"))), 120)
         except SyntaxError:
             doc = ""
         lines.append(f"- `scripts/{path.name}`: {doc}")

@@ -65,7 +65,9 @@ Render delle stesse bozze, per guardarle senza aprire il browser:
 | [`desktop/src/pages/Models.tsx`](../desktop/src/pages/Models.tsx) | Esplora modelli (elenco + scheda modello) | `03-models.png` |
 | [`desktop/src/pages/Teams.tsx`](../desktop/src/pages/Teams.tsx) | Team AI | `04-teams.png` |
 | [`desktop/src/pages/Workflows.tsx`](../desktop/src/pages/Workflows.tsx) | Workflow (elenco, editor, YAML) | `05-workflows.png`, `05b-workflow-editor.png`, `05c-workflow-editor*.png` |
-| [`desktop/src/pages/Benchmarks.tsx`](../desktop/src/pages/Benchmarks.tsx) | Benchmark | `06-benchmarks.png` |
+| [`desktop/src/pages/Benchmarks.tsx`](../desktop/src/pages/Benchmarks.tsx) | Model speed: la pagina storica dei Benchmark (velocit?, tempi di caricamento, VRAM) | `06-benchmarks.png` |
+| [`desktop/src/pages/BenchmarkSuite.tsx`](../desktop/src/pages/BenchmarkSuite.tsx) | Benchmark: la suite professionale (Blender 5.3, agente, visione, design e codice), nuova sessione e vista della sessione | ? |
+| [`desktop/src/pages/benchmark/`](../desktop/src/pages/benchmark/) | Le parti della suite: `NewSession`, `SessionView`, `Live`, `Gallery`, `Ranking`, `Artifacts`, `Media`, `SettingsPanel` | ? |
 | [`desktop/src/pages/Arena.tsx`](../desktop/src/pages/Arena.tsx) | Arena: la scelta della sfida, il menu dei rapporti, lo stato della sfida | `14-arena-*.png` |
 | [`desktop/src/pages/arena/`](../desktop/src/pages/arena/) | Le parti dell'Arena: `NewRun` (nuova sfida), `LiveRun` (corsie dal vivo), `Results` (intestazione e schede), `Podium` (Classifica), `Matrix` e `QuestionPanel` (Domande), `Duel` (Confronto) | `14-arena-*.png` |
 | [`desktop/src/pages/Downloads.tsx`](../desktop/src/pages/Downloads.tsx) | Download e spazio su disco | `07-downloads.png` |

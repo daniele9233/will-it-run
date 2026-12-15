@@ -2,13 +2,14 @@
 
 # HTTP routes
 
-201 routes, all under the token guard of `api/server.py`. Handlers are plain functions: grep the name.
+215 routes, all under the token guard of `api/server.py`. Handlers are plain functions: grep the name.
 
 One card per routes file:
 
 | File | Routes | Card |
 |---|---:|---|
 | `api/arena_routes.py` | 16 | `api-arena.md` |
+| `api/benchmark_routes.py` | 14 | `api-benchmark.md` |
 | `api/clone_routes.py` | 18 | `api-clone.md` |
 | `api/cloud_routes.py` | 4 | `api-cloud.md` |
 | `api/image_routes.py` | 31 | `api-image.md` |

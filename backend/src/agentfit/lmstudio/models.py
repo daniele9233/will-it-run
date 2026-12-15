@@ -46,6 +46,10 @@ class InstalledModel(BaseModel):
     tool_use: bool = False
     reasoning: bool = False
     max_context_length: int | None = None
+    #: What the model was verified to be good at; the interface translates these labels.
+    specialties: list[str] = Field(default_factory=list)
+    #: Typical local generation speed for a short answer, in tokens per second.
+    estimated_tokens_per_second: float | None = None
     loaded_instances: list[LoadedInstance] = Field(default_factory=list)
 
     @property

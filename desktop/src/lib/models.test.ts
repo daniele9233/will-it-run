@@ -1,7 +1,7 @@
 import { describe, expect, it as test } from "vitest";
 
-import { cloudAsInstalled, isCloudKey, providerGap } from "./models";
-import type { CloudProvider } from "./types";
+import { cloudAsInstalled, isCloudKey, modelProfileText, providerGap } from "./models";
+import type { CloudProvider, InstalledModel } from "./types";
 
 function provider(configured: boolean, models: number): CloudProvider {
   return {
@@ -24,5 +24,34 @@ describe("cloud models in the pickers", () => {
     expect(providerGap(provider(false, 0))).toBe("key");
     expect(providerGap(provider(true, 0))).toBe("list");
     expect(providerGap(provider(true, 3))).toBeNull();
+  });
+});
+
+const MODEL: InstalledModel = {
+  model_key: "mystery",
+  display_name: "Mystery",
+  type: "llm",
+  repo: null,
+  filename: null,
+  quant: null,
+  size_bytes: null,
+  params_string: null,
+  vision: false,
+  tool_use: false,
+  max_context_length: null,
+  loaded_instances: [],
+};
+
+describe("model profiles", () => {
+  test("a model lists its verified roles and estimated local speed", () => {
+    expect(modelProfileText({
+      ...MODEL,
+      specialties: ["Computer Use", "Tool calling", "Vision"],
+      estimated_tokens_per_second: 110,
+    })).toBe("Computer Use · Tool calling · Vision · ~110 tok/s estimated");
+  });
+
+  test("a model without known roles or speed adds no text", () => {
+    expect(modelProfileText(MODEL)).toBe("");
   });
 });

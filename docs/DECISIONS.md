@@ -18,6 +18,60 @@ with the existing FL2VA INT8 weights. The model setup and default output stay
 independent of this optional runtime. The app persists the selected LiteCa mode
 in video recipes.
 
+## 2026-12-14 — Native engines in D:\Models, DFlash2 for Strata and Inkling
+
+The native chat engines are detected primarily from `D:\Models`: Strata under
+`D:\Models\Qwen4-Strata-512K` with its PLE table under
+`D:\Models\strata-engine\Qwen4-35B-A3B-Strata`; Inkling IQ3_S with its BF16
+projector and DFlash2 Q8_0 draft under
+`D:\Models\ISTA-DASLab\Inkling-2-Mini-GSQ-RCO-GGUF`; and Qwen4 Fast under
+`D:\Models\qwen4_fast`. The `F:` locations remain fallbacks and the existing
+environment variables still override them.
+
+For Strata the saved `runtime-0.1.77`/`control-0.1.77` pair is preferred. The
+worker passes DFlash2 (`--spec 3`, `--draft-conf 0.5`,
+`--draft-tap block-input`) only with an engine build 0.1.77 or newer and a
+context of at most 16,384 tokens; that path uses the measured Q4_0 KV cache.
+Longer windows keep the safe INT8 cache and no drafter until they are measured.
+On the RTX 4080 SUPER the verified 8K and 16K runs used about 12.8 GiB of GPU
+memory and 11.8 GiB of process RSS including the resident worker; the engine log
+confirmed the DFlash2 drafter.
+
+Inkling's private llama.cpp server uses full GPU offload (`-ngl 99`,
+`--fit on`), `--reasoning off`, its DFlash2 draft with `-ngld 99` and
+`--spec-draft-n-max 6`, and keeps the BF16 projector on the CPU.
+`runtime-b13145` is copied with the CUDA runtime DLLs from `runtime-b12977`,
+because without them the server silently falls back to CPU inference.
+
+## 2026-12-15 — Strata 0.2.31 engine in the runtime and model folders
+
+Strata 0.2.31 ships control 0.1.80 and the Qwen4 engine 0.1.79. Both are
+installed under `D:\Models-Runtime\Qwen4-Strata-512K` alongside the existing
+1.77 pair; the Compact v2 model, tokenizer and DFlash2 pack stay in
+`D:\Models\Qwen4-Strata-512K`. Their runtimes must stay out of the LM Studio
+models folder: Bionic refuses to index a models directory with more than 7000
+entries, and the two Python control environments pushed `D:\Models` to 10,376
+files. LM Studio then showed only its bundled Nomic embedding model and Qwen3.8
+MTP and Aggressive disappeared from the Chat picker even though their GGUF
+files were intact. Detection checks the model folder first, then the runtime
+folders, and `WILLITRUN_STRATA_RUNTIME_DIR` overrides them. The worker prefers
+0.1.79/0.1.80, then
+0.1.77/0.1.77, then the unversioned `runtime`/`control` folders. The model and
+the DFlash2 spec-3 setup stay unchanged; the 0.1.79 engine measured a small
+improvement over 0.1.77 (about 2–7% on the fixed short and long probes) with no
+regression, and the installed app loaded it end to end.
+
+## 2026-12-14 — Profiles and estimated speed beside each Chat model
+
+The model picker shows each model's verified roles and an estimated local
+generation speed. Strata advertises Blender, tool calling and vision with an
+estimated 155 tok/s; Inkling advertises computer use, tool calling and vision
+with 110 tok/s; Qwen4 Fast advertises fast tool calling with 91 tok/s. In LM
+Studio, the benchmarked Qwen3.8 MTP model gets reasoning, coding and tool
+calling with 76 tok/s; other models get the roles their declared capabilities
+support and no invented speed. The values come from the local 8,192-token
+profile and are shown as estimates.
+
 ## Qwen4 in Chat, Blender and Arena
 
 Qwen4 Compact accepts image attachments when the local Strata engine advertises vision and the

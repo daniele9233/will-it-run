@@ -30,6 +30,16 @@ IMAGE_LIMIT = 5 * 1024 * 1024
 IMAGE_FORMATS = {"image/png": ("png", b"\x89PNG\r\n\x1a\n"), "image/jpeg": ("jpg", b"\xff\xd8\xff")}
 DEFAULT_IDLE_SECONDS = 600.0
 DEFAULT_KV_CACHE = "int8"
+KV_CACHES = ("int8", "q4_0")
+DFLASH2_MODEL = Path("dflash2") / "qwen4-35b-a3b-dflash2.q4_0-selq4.pack"
+DFLASH2_VOCAB = Path("dflash2") / "draft_vocab.bin"
+DFLASH2_MODEL_BYTES = 222_655_488
+DFLASH2_VOCAB_BYTES = 425_196
+DFLASH2_SPEC = 3
+DFLASH2_CONF = 0.5
+MIN_DFLASH2_ENGINE = (0, 1, 77)
+DFLASH2_MAX_CONTEXT = 16_384
+DFLASH2_KV_CACHE = "q4_0"
 DEFAULT_VRAM_RESERVE_MIB = 2048
 MIN_RAM_RESERVE_MIB = 2048
 RAM_RESERVE_WORK_FRACTION = 0.20
@@ -48,6 +58,40 @@ _FATAL_RUNTIME_ERROR = re.compile(
     re.IGNORECASE,
 )
 _UNKNOWN_OPTION_ERROR = re.compile(r"unknown option\s+(--[a-z0-9-]+)", re.IGNORECASE)
+
+
+def engine_version(engine: Path) -> tuple[int, ...]:
+    """The version written next to the engine executable, when its build declares one."""
+    try:
+        build = json.loads((engine.parent / "BUILD.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ()
+    parts: list[int] = []
+    for piece in str(build.get("version") or "").split("."):
+        digits = re.match(r"\d+", piece)
+        if digits is None:
+            break
+        parts.append(int(digits.group()))
+    return tuple(parts)
+
+
+def dflash2_files(engine: Path, model: Path) -> tuple[Path, Path] | None:
+    """The verified DFlash2 pack and vocabulary, for an engine that can load them."""
+    if engine_version(engine) < MIN_DFLASH2_ENGINE:
+        return None
+    pack = model.parent / DFLASH2_MODEL
+    vocab = model.parent / DFLASH2_VOCAB
+    try:
+        if pack.stat().st_size != DFLASH2_MODEL_BYTES or vocab.stat().st_size != DFLASH2_VOCAB_BYTES:
+            return None
+    except OSError:
+        return None
+    return pack, vocab
+
+
+def _kv_cache_override() -> str | None:
+    value = os.environ.get("WILLITRUN_STRATA_KV", "").strip().lower()
+    return value if value in KV_CACHES else None
 
 
 def decode_image(url: str) -> tuple[str, bytes]:
@@ -240,7 +284,9 @@ class _WinJob:
 
 
 def load_tokenizer(root: Path):
-    control = root / "control"
+    control = Path(sys.executable).resolve().parent.parent
+    if not ((control / "serve").is_dir() and (control / "tools" / "strata_tokenizer.py").is_file()):
+        control = root / "control"
     sys.path[:0] = [str(control), str(control / "tools")]
     from serve.frontend import ChatTemplate
     from strata_tokenizer import Tokenizer
@@ -304,6 +350,8 @@ class ResidentEngine:
         self.ple = ple
         self._job = job or _WinJob()
         self._ram_mib = ram_mib
+        self.kv_override = _kv_cache_override()
+        self.draft_model, self.draft_vocab = dflash2_files(engine, model) or (None, None)
         self.process: subprocess.Popen[str] | None = None
         self.lines: queue.Queue[str | None] | None = None
         self.context: int | None = None
@@ -380,6 +428,12 @@ class ResidentEngine:
             return ""
 
     def _build_args(self, context: int, vision: str | None, memory_flags: list[str]) -> list[str]:
+        dflash2 = (
+            self.draft_model is not None
+            and self.draft_vocab is not None
+            and context <= DFLASH2_MAX_CONTEXT
+        )
+        kv_cache = self.kv_override or (DFLASH2_KV_CACHE if dflash2 else DEFAULT_KV_CACHE)
         args = [
             str(self.engine),
             "--serve",
@@ -390,7 +444,7 @@ class ResidentEngine:
             "--max-ctx",
             str(context),
             "--kv",
-            DEFAULT_KV_CACHE,
+            kv_cache,
             "--vram-reserve",
             str(DEFAULT_VRAM_RESERVE_MIB),
         ]
@@ -406,6 +460,23 @@ class ResidentEngine:
                 i += 2
             else:
                 i += 1
+        if dflash2:
+            args += [
+                "--draft",
+                "dflash2",
+                "--draft-model",
+                str(self.draft_model),
+                "--draft-fallback",
+                "none",
+                "--draft-tap",
+                "block-input",
+                "--mtp-draft-vocab",
+                str(self.draft_vocab),
+                "--spec",
+                str(DFLASH2_SPEC),
+                "--draft-conf",
+                str(DFLASH2_CONF),
+            ]
         if vision:
             args += ["--vision", vision, "--vision-device", "cpu"]
         return args

@@ -1,7 +1,7 @@
 import { Cloud } from "lucide-react";
 
 import { t } from "../lib/i18n";
-import { isCloudKey, providerGap } from "../lib/models";
+import { isCloudKey, modelProfileText, providerGap } from "../lib/models";
 import { useApp } from "../lib/store";
 import type { CloudProvider, InstalledModel } from "../lib/types";
 import { Button } from "./ui";
@@ -15,13 +15,14 @@ export function ModelOptions({ models, providers, label }: { models: InstalledMo
   const local = models.filter((m) => !isCloudKey(m.model_key));
   const remote = models.filter((m) => isCloudKey(m.model_key));
   const waiting = providers.filter((p) => providerGap(p) !== null && !remote.some((m) => m.model_key.startsWith(`cloud:${p.id}/`)));
+  const optionLabel = (model: InstalledModel) => [label(model), modelProfileText(model)].filter(Boolean).join(" · ");
   return (
     <>
       {local.length > 0 && (
         <optgroup label={t("On this PC")}>
           {local.map((m) => (
             <option key={m.model_key} value={m.model_key}>
-              {label(m)}
+              {optionLabel(m)}
             </option>
           ))}
         </optgroup>
@@ -30,7 +31,7 @@ export function ModelOptions({ models, providers, label }: { models: InstalledMo
         <optgroup label={t("Cloud")}>
           {remote.map((m) => (
             <option key={m.model_key} value={m.model_key}>
-              {label(m)}
+              {optionLabel(m)}
             </option>
           ))}
           {waiting.map((p) => (

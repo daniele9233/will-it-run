@@ -165,7 +165,32 @@ class AppServices:
             # only the window this PC was measured to survive.
             native = native.model_copy(update={"max_context_length": safe_context(self.budget().vram_usable_gb)})
         local = [model for model in (fast, native, self.inkling.installed()) if model is not None]
-        return [*local, *models]
+        return [*local, *[self._describe_chat_model(model) for model in models]]
+
+    @staticmethod
+    def _describe_chat_model(model: InstalledModel) -> InstalledModel:
+        """Add the verified role and speed of a model when it is not a native engine."""
+        known = {
+            "qwen3.8-27b-gsq-rco-mtp": (["Reasoning", "Coding", "Tool calling"], 76.3),
+        }
+        if model.specialties:
+            return model
+        if model.model_key in known:
+            specialties, speed = known[model.model_key]
+            return model.model_copy(update={
+                "specialties": list(specialties),
+                "estimated_tokens_per_second": model.estimated_tokens_per_second or speed,
+            })
+        specialties = [
+            name
+            for name, present in (
+                ("Vision", model.vision),
+                ("Tool calling", model.tool_use),
+                ("Reasoning", model.reasoning),
+            )
+            if present
+        ]
+        return model.model_copy(update={"specialties": specialties}) if specialties else model
 
     # -- engines ------------------------------------------------------------
     @property

@@ -4,7 +4,7 @@
 
 Read this first, then the card of the package you will touch. For symbols, lines and callers use `codegraph explore "<question>"`; for what happened before, `willitrun memory search`. Rules and commands are in `AGENTS.md`.
 
-225 Python files (55,445 lines) · 1119 public symbols · 201 HTTP routes · 23 tables · 68 test files (1434 tests) · 96 UI files (24,188 lines).
+225 Python files (55,655 lines) · 1121 public symbols · 201 HTTP routes · 23 tables · 69 test files (1449 tests) · 96 UI files (24,209 lines).
 
 ## Backend packages (`backend/src/agentfit/<name>/`)
 
@@ -17,11 +17,11 @@ Read this first, then the card of the package you will touch. For symbols, lines
 | `catalog` | Discovery, search, classification, scoring | 8 | 1,658 | core, fit, hardware, lmstudio | `catalog.md` |
 | `clone` | Clone a site: an address in, a project on this PC out (ai-site-cloner, driven by the model the person chooses). | 20 | 7,584 | core, workflows | `clone.md` |
 | `cloud` | Cloud models (Claude, ChatGPT, DeepSeek, Gemini) next to the local ones. | 6 | 1,230 | core | `cloud.md` |
-| `core` | Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, events, paths, downloads, chat, runtime, i18n. | 42 | 7,554 | api, arena, benchmark, brain, catalog, clone, cloud, fit, hardware, imagegen, lmstudio, locales, teams, workflows | `core.md` |
+| `core` | Entry points and shared plumbing: AppServices wiring (app.py), CLI, config, db, events, paths, downloads, chat, runtime, i18n. | 42 | 7,760 | api, arena, benchmark, brain, catalog, clone, cloud, fit, hardware, imagegen, lmstudio, locales, teams, workflows | `core.md` |
 | `fit` | Quantization tables, memory, speed, fit categories | 6 | 1,005 | core, hardware | `fit.md` |
 | `hardware` | Detection and the usable-memory budget | 6 | 1,029 | core | `hardware.md` |
 | `imagegen` | Image generation and editing through ComfyUI. | 37 | 8,477 | core, hardware | `imagegen.md` |
-| `lmstudio` | CLI wrapper, REST client, runtime | 6 | 1,364 | core, fit, hardware | `lmstudio.md` |
+| `lmstudio` | CLI wrapper, REST client, runtime | 6 | 1,368 | core, fit, hardware | `lmstudio.md` |
 | `locales` | Translation catalogs, keyed by the English text. | 3 | 1,136 |  | `locales.md` |
 | `teams` | AI team builder: specializations, roles, model assignment and resource planning. | 5 | 2,538 | catalog, cloud, core, fit, hardware, lmstudio, workflows | `teams.md` |
 | `workflows` | Workflow DSL, validator, LangGraph compiler and run manager. | 12 | 6,016 | brain, cloud, core, hardware, lmstudio, teams | `workflows.md` |
@@ -48,7 +48,7 @@ Read this first, then the card of the package you will touch. For symbols, lines
 | `HI3D_TRIAL.md` | Hi3D geometry comparison — 2026-11-03 | The owner authorized a real local TRELLIS.2 versus TRELLIS.2 + Hi3D comparison, then selected `Altalena sospesa tra cielo e mare.png` in the reposito… |
 | `IMAGE_STUDIO.md` | Images: ComfyUI as the engine | The desktop generation catalog offers **KreaNoct V4 INT8**. The wider model catalog and workflows described below document the engine and earlier ver… |
 | `LANGGRAPH.md` | LangGraph execution | How a [workflow definition](WORKFLOWS.md) becomes a running LangGraph. |
-| `LESSONS.md` | Lessons | Skipping the regular H3 transformer blocks changes ComfyUI's allocation trace. |
+| `LESSONS.md` | Lessons | Adding Strata's second Python control environment (3,541 files) under `D:\Models\Qwen4-Strata-512K` made `D:\Models` contain 10,376 files. |
 | `LM_STUDIO.md` | LM Studio integration | LM Studio is Will It Run's model runtime. |
 | `LOCALIZATION.md` | Localization | Will It Run ships in English and Italian. |
 | `MEMORY.md` | Project Brain | Every project has a permanent memory: how it is built, what was decided, which files were changed and why, what went wrong and what fixed it. |

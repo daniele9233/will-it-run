@@ -1,5 +1,38 @@
 # Lessons
 
+## 2026-12-15 — LM Studio/Bionic stops indexing over 7000 entries
+
+Adding Strata's second Python control environment (3,541 files) under
+`D:\Models\Qwen4-Strata-512K` made `D:\Models` contain 10,376 files. Bionic's
+model indexer reported "Directory contains too many files (more than 7000) to
+index." It then showed only its bundled Nomic embedding model, so Qwen3.8 MTP
+and Aggressive disappeared from the Will It Run picker although their GGUF
+files were still on disk. Moving the old Strata pair out left 6,476 files and
+722 directories in the folder, and the indexer still refused it, so budget the
+whole tree rather than only the GGUF files. Keep native engines and their
+Python environments outside LM Studio's models folder; Will It Run looks for
+Strata's runtime in the sibling `Models-Runtime` folder. After moving them,
+restart Bionic; the picker updates from `lms ls`, not from the model files.
+
+## 2026-12-15 — A worktree build can freeze the original checkout
+
+Worktrees share `backend/.venv`, whose editable `agentfit` install still points at
+the original checkout (`D:\SotwareKikko\backend\src`). Running `scripts/build.ps1`
+from another worktree can therefore freeze the old package even though the
+worktree's `pyproject.toml` has the new version; the smoke test prints the old
+version. Set `PYTHONPATH` to the worktree's `backend/src` for the build and check
+that the frozen core reports the worktree version before installing it.
+
+## llama.cpp b13145 on a copied runtime can silently run on the CPU
+
+The copied `D:\Models\llama.cpp\runtime-b13145` folder does not contain the
+CUDA runtime DLLs. `llama-server.exe` starts and answers normally, but inference
+runs on the CPU at about 12 tok/s instead of about 125–150 tok/s on the RTX
+4080 SUPER. Copy `cublas64_12.dll`, `cublasLt64_12.dll` and `cudart64_12.dll`
+from `runtime-b12977` into the b13145 folder, or put that runtime on `PATH` for
+the child process. The engine log also lacks the CUDA initialization lines in
+that case.
+
 ## Native H3 LiteCa must use eager allocation for cache steps
 
 Skipping the regular H3 transformer blocks changes ComfyUI's allocation trace.

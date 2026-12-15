@@ -39,6 +39,29 @@ COMPACT = "Qwen4-35B-A3B-Compact.strata"
 PLE = "Qwen4-35B-A3B-PLE-Q4.gguf"
 VISION = "Qwen4-35B-A3B-Vision.strata"
 VISION_BYTES = 893_190_144
+COMPACT_BYTES = 11_489_329_152
+PLE_BYTES = 11_520_226_288
+DEFAULT_ROOTS = (
+    Path("D:/Models/Qwen4-Strata-512K"),
+    Path("F:/MODELLILOCALI/Qwen4-Strata-512K"),
+    Path("D:/workspace/Qwen4-Strata-512K"),
+)
+DEFAULT_PLE_ROOTS = (
+    Path("D:/Models/strata-engine/Qwen4-35B-A3B-Strata"),
+    Path("F:/MODELLILOCALI/strata-engine/Qwen4-35B-A3B-Strata"),
+)
+# LM Studio/Bionic refuses to index a models folder with more than 7000 entries, so the
+# Python control environments and engines live in a sibling runtime folder on a clean
+# install. Older layouts that kept them beside the model remain supported.
+DEFAULT_RUNTIME_ROOTS = (
+    Path("D:/Models-Runtime/Qwen4-Strata-512K"),
+    Path("F:/MODELLILOCALI-Runtime/Qwen4-Strata-512K"),
+)
+RUNTIME_PAIRS = (
+    ("runtime-0.1.79", "control-0.1.80"),
+    ("runtime-0.1.77", "control-0.1.77"),
+    ("runtime", "control"),
+)
 WORKER_READY_TIMEOUT = 60.0
 CANCEL_ACK_TIMEOUT = 6.0
 SHUTDOWN_WAIT_TIMEOUT = 15.0
@@ -106,6 +129,27 @@ def _configured_idle_seconds() -> float:
         return max(0.0, float(raw))
     except ValueError:
         return DEFAULT_IDLE_SECONDS
+
+
+def _roots() -> tuple[Path, ...]:
+    configured = os.environ.get("WILLITRUN_STRATA_DIR")
+    if configured:
+        return (Path(configured).expanduser().resolve(),)
+    if sys.platform != "win32":
+        return ()
+    return tuple(root.expanduser().resolve() for root in DEFAULT_ROOTS)
+
+
+def _runtime_bases(root: Path) -> tuple[Path, ...]:
+    configured = os.environ.get("WILLITRUN_STRATA_RUNTIME_DIR")
+    if configured:
+        return (Path(configured).expanduser().resolve(),)
+    seen: list[Path] = []
+    for base in (root, *DEFAULT_RUNTIME_ROOTS):
+        resolved = base.expanduser().resolve()
+        if resolved not in seen:
+            seen.append(resolved)
+    return tuple(seen)
 
 
 class _WorkerJob:
@@ -287,46 +331,58 @@ class StrataChat:
         atexit.register(_close_weak, weakref.ref(self))
 
     def _files(self) -> tuple[Path, Path, Path, Path] | None:
-        configured = os.environ.get("WILLITRUN_STRATA_DIR")
-        if not configured and sys.platform != "win32":
-            return None
-        root = Path(configured or "D:/workspace/Qwen4-Strata-512K").resolve()
-        python = root / "control/python/python.exe"
-        engine = root / "runtime/strata-q4-lite.exe"
-        model = root / COMPACT
-        ple = root / PLE
-        if not ple.is_file():
-            ple = Path("D:/Models/strata-engine/Qwen4-35B-A3B-Strata") / PLE
-        tokenizer = root / "tokenizer"
-        try:
-            if (
-                python.is_file()
-                and engine.is_file()
-                and model.stat().st_size == 11_489_329_152
-                and ple.stat().st_size == 11_520_226_288
-                and all(
+        for root in _roots():
+            model = root / COMPACT
+            tokenizer = root / "tokenizer"
+            try:
+                if model.stat().st_size != COMPACT_BYTES or not all(
                     (tokenizer / name).is_file()
                     for name in ("vocab.json", "merges.txt", "tokenizer.json", "token_type.json", "chat_template.jinja")
+                ):
+                    continue
+            except OSError:
+                continue
+            bases = _runtime_bases(root)
+            for runtime_name, control_name in RUNTIME_PAIRS:
+                python = next(
+                    (base / control_name / "python" / "python.exe"
+                     for base in bases
+                     if (base / control_name / "python" / "python.exe").is_file()),
+                    None,
                 )
-            ):
-                return python, engine, model, ple
-        except OSError:
-            pass
+                engine = next(
+                    (base / runtime_name / "strata-q4-lite.exe"
+                     for base in bases
+                     if (base / runtime_name / "strata-q4-lite.exe").is_file()),
+                    None,
+                )
+                if python is None or engine is None:
+                    continue
+                for ple_root in (root, *DEFAULT_PLE_ROOTS):
+                    ple = ple_root / PLE
+                    try:
+                        if ple.is_file() and ple.stat().st_size == PLE_BYTES:
+                            return python, engine, model, ple
+                    except OSError:
+                        continue
         return None
 
     def installed(self) -> InstalledModel | None:
         files = self._files()
         if files is None:
             return None
+        vision = _vision_file(files[1], files[2].parent) is not None
         return InstalledModel(
             model_key=KEY,
             display_name=LABEL,
             filename=COMPACT,
             format="strata",
             tool_use=True,
-            vision=_vision_file(files[1], files[2].parent) is not None,
+            vision=vision,
             size_bytes=files[2].stat().st_size,
             max_context_length=CONTEXT,
+            specialties=["Blender", "Tool calling", *(["Vision"] if vision else [])],
+            estimated_tokens_per_second=155.0,
         )
 
     def is_loaded(self) -> bool:

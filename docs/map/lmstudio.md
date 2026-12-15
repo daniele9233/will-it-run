@@ -14,5 +14,5 @@ CLI wrapper, REST client, runtime
 | `lmstudio/client.py` | 341 | HTTP client for LM Studio's local server. | **LMStudioError**, **LMStudioOffline**, **ModelNotFound**, **LMStudioClient** | test_brain.py, test_downloads.py, test_lmstudio.py +1 |
 | `lmstudio/detect.py` | 137 | Locate LM Studio on disk: home directory, CLI, application, models folder. | lmstudio_home(), find_cli(), find_app(), find_models_dir(), configured_port(), detect_install() | test_lmstudio.py |
 | `lmstudio/gguf.py` | 74 | What Will It Run reads from the header of a GGUF file: whether the model carries an MTP head. | has_mtp_head() | test_gguf.py |
-| `lmstudio/models.py` | 100 | LM Studio data types. | **LMStudioInstall**, **LoadedInstance**, **InstalledModel**, **DownloadJob**, **LoadResult**, **ChatStats**, **ChatResult**, **ResourceEstimate** | test_api.py, test_arena_api.py, test_autotune_and_sources.py +8 |
+| `lmstudio/models.py` | 104 | LM Studio data types. | **LMStudioInstall**, **LoadedInstance**, **InstalledModel**, **DownloadJob**, **LoadResult**, **ChatStats**, **ChatResult**, **ResourceEstimate** | test_api.py, test_arena_api.py, test_autotune_and_sources.py +8 |
 | `lmstudio/runtime.py` | 520 | LM Studio as Will It Run's primary model runtime. | **LMStudioRuntime**, installed_from_cli(), installed_from_rest(), merge_installed() | test_lmstudio.py |

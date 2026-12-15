@@ -83,6 +83,34 @@ def test_health_and_app_info(api):
     assert info["name"] == "Will It Run" and info["lmstudio_download_url"].startswith("https://lmstudio.ai")
 
 
+def test_chat_models_describe_their_profile_and_speed(api, monkeypatch):
+    monkeypatch.setattr(api.services.qwen4_fast, "installed", lambda: None)
+    monkeypatch.setattr(api.services.strata, "installed", lambda: None)
+    monkeypatch.setattr(api.services.inkling, "installed", lambda: None)
+    api.runtime.installed = [
+        InstalledModel(
+            model_key="qwen3.8-27b-gsq-rco-mtp",
+            display_name="Qwen3.8 MTP",
+            reasoning=True,
+            tool_use=True,
+            max_context_length=131_072,
+        ),
+        InstalledModel(
+            model_key="mystery",
+            display_name="Mystery",
+            vision=True,
+            tool_use=True,
+        ),
+    ]
+
+    models = {model["model_key"]: model for model in api.get("/api/chats/models").json()["models"]}
+
+    assert models["qwen3.8-27b-gsq-rco-mtp"]["specialties"] == ["Reasoning", "Coding", "Tool calling"]
+    assert models["qwen3.8-27b-gsq-rco-mtp"]["estimated_tokens_per_second"] == 76.3
+    assert models["mystery"]["specialties"] == ["Vision", "Tool calling"]
+    assert models["mystery"]["estimated_tokens_per_second"] is None
+
+
 def test_studio_routes_offer_only_the_active_image_and_video_models(api, monkeypatch):
     studio = api.services.images
     monkeypatch.setattr(studio.components, "component_state", lambda cid: {"id": cid, "status": "missing"})

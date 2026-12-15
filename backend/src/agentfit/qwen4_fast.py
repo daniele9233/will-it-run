@@ -41,6 +41,10 @@ LABEL = "Qwen4 35B-A3B Fast - qwen4_fast - 128K"
 CONTEXT = 131_072
 MODEL_ID = "qwen4-35b-a3b"
 DEFAULT_ROOT = "D:/Models/qwen4_fast"
+DEFAULT_ROOTS = (
+    Path(DEFAULT_ROOT),
+    Path("F:/MODELLILOCALI/qwen4_fast"),
+)
 MODEL_BYTES = 15_040_642_368
 PLE_BYTES = 11_520_258_240
 DFLASH_BYTES = 421_546_496
@@ -60,8 +64,11 @@ def is_native_weights(model: InstalledModel) -> bool:
     return "qwen4-35b-a3b-ngram" in name
 
 
-def _root() -> Path:
-    return Path(os.environ.get("WILLITRUN_QWEN4_FAST_DIR") or DEFAULT_ROOT).expanduser().resolve()
+def _roots() -> tuple[Path, ...]:
+    configured = os.environ.get("WILLITRUN_QWEN4_FAST_DIR")
+    if configured:
+        return (Path(configured).expanduser().resolve(),)
+    return tuple(root.expanduser().resolve() for root in DEFAULT_ROOTS)
 
 
 def _configured_idle_seconds() -> float:
@@ -116,44 +123,45 @@ class Qwen4FastChat:
 
     # -- files -------------------------------------------------------------
     def _files(self) -> dict[str, Path] | None:
-        root = _root()
-        source = root / "src"
-        python = root / ".venv" / "Scripts" / "python.exe"
-        serve = source / "tools" / "serve.py"
-        engine = source / "qwen4_fast_iq.exe"
-        models = root / "models"
-        model = models / "iq3_xxs" / "qwen4_iq.q4iq"
-        ple = models / "iq3_xxs" / "Qwen4-35B-A3B-ngram-IQ4_NL.gguf"
-        dflash = models / "iq3_xxs" / "dflash2_q4.q4iq"
-        tokenizer = models / "tokenizer-compat"
-        try:
-            if not (
-                python.is_file()
-                and serve.is_file()
-                and engine.is_file()
-                and model.stat().st_size == MODEL_BYTES
-                and ple.stat().st_size == PLE_BYTES
-                and dflash.stat().st_size == DFLASH_BYTES
-                and all(
-                    (tokenizer / name).is_file()
-                    for name in ("tokenizer.json", "tokenizer_config.json", "chat_template.jinja")
-                )
-            ):
-                return None
-        except OSError:
-            return None
-        return {
-            "root": root,
-            "source": source,
-            "python": python,
-            "serve": serve,
-            "engine": engine,
-            "models": models,
-            "model": model,
-            "ple": ple,
-            "dflash": dflash,
-            "tokenizer": tokenizer,
-        }
+        for root in _roots():
+            source = root / "src"
+            python = root / ".venv" / "Scripts" / "python.exe"
+            serve = source / "tools" / "serve.py"
+            engine = source / "qwen4_fast_iq.exe"
+            models = root / "models"
+            model = models / "iq3_xxs" / "qwen4_iq.q4iq"
+            ple = models / "iq3_xxs" / "Qwen4-35B-A3B-ngram-IQ4_NL.gguf"
+            dflash = models / "iq3_xxs" / "dflash2_q4.q4iq"
+            tokenizer = models / "tokenizer-compat"
+            try:
+                if not (
+                    python.is_file()
+                    and serve.is_file()
+                    and engine.is_file()
+                    and model.stat().st_size == MODEL_BYTES
+                    and ple.stat().st_size == PLE_BYTES
+                    and dflash.stat().st_size == DFLASH_BYTES
+                    and all(
+                        (tokenizer / name).is_file()
+                        for name in ("tokenizer.json", "tokenizer_config.json", "chat_template.jinja")
+                    )
+                ):
+                    continue
+            except OSError:
+                continue
+            return {
+                "root": root,
+                "source": source,
+                "python": python,
+                "serve": serve,
+                "engine": engine,
+                "models": models,
+                "model": model,
+                "ple": ple,
+                "dflash": dflash,
+                "tokenizer": tokenizer,
+            }
+        return None
 
     def installed(self) -> InstalledModel | None:
         files = self._files()
@@ -173,6 +181,8 @@ class Qwen4FastChat:
             tool_use=True,
             reasoning=True,
             max_context_length=CONTEXT,
+            specialties=["Fast", "Tool calling"],
+            estimated_tokens_per_second=90.6,
         )
 
     # -- process -----------------------------------------------------------

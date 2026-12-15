@@ -26,9 +26,22 @@ KEY = "inkling-2-mini-iq3-s"
 CONTEXT = 1_048_576
 FILENAME = "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf"
 PROJECTOR = "mmproj-Inkling-2-Mini-BF16.gguf"
+DRAFT = "Inkling-2-Mini-DFlash2-Draft-Q8_0.gguf"
 REPO = "ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF"
 _MODEL_BYTES = 11_425_259_648
 _PROJECTOR_BYTES = 641_806_176
+_DRAFT_BYTES = 537_695_136
+DEFAULT_SERVER_PATHS = (
+    Path("D:/Models/llama.cpp/runtime-b13145/llama-server.exe"),
+    Path("F:/MODELLILOCALI/Torii-Blender-AB/runtime-b13145/llama-server.exe"),
+    Path("F:/MODELLILOCALI/Torii-Blender-AB/runtime-b12977/llama-server.exe"),
+    Path("D:/workspace/Torii-Blender-AB/runtime-b12977/llama-server.exe"),
+)
+DEFAULT_MODEL_ROOTS = (
+    Path("D:/Models") / REPO,
+    Path("F:/MODELLILOCALI/models") / REPO,
+    Path("D:/workspace/models") / REPO,
+)
 
 
 def _full_file(file: Path, size: int) -> bool:
@@ -36,6 +49,11 @@ def _full_file(file: Path, size: int) -> bool:
         return file.is_file() and file.stat().st_size == size
     except OSError:
         return False
+
+
+def _draft_file(model: Path) -> Path | None:
+    candidate = model.parent / DRAFT
+    return candidate if _full_file(candidate, _DRAFT_BYTES) else None
 
 
 class InklingChat:
@@ -48,16 +66,19 @@ class InklingChat:
 
     def _files(self) -> tuple[Path, Path, Path | None] | None:
         configured_server = os.getenv("WILLITRUN_INKLING_SERVER")
-        server = Path(configured_server).expanduser() if configured_server else next((file for file in (
-            paths.local_dir() / "inkling" / "llama-server.exe",
-            Path("D:/workspace/Torii-Blender-AB/runtime-b12977/llama-server.exe"),
-            Path(shutil.which("llama-server") or "llama-server.exe"),
-        ) if file.is_file()), None)
+        if configured_server:
+            server = Path(configured_server).expanduser()
+        else:
+            server = next((file for file in (
+                paths.local_dir() / "inkling" / "llama-server.exe",
+                *DEFAULT_SERVER_PATHS,
+                Path(shutil.which("llama-server") or "llama-server.exe"),
+            ) if file.is_file()), None)
         if server is None or not server.is_file():
             return None
         configured_models = os.getenv("WILLITRUN_INKLING_MODEL_DIR")
         roots = (Path(configured_models).expanduser(),) if configured_models else (
-            Path("D:/Models") / REPO, Path("D:/workspace/models") / REPO,
+            *DEFAULT_MODEL_ROOTS,
         )
         for root in roots:
             model, projector = root / FILENAME, root / PROJECTOR
@@ -70,17 +91,42 @@ class InklingChat:
         if files is None:
             return None
         loaded = self.is_loaded()
+        vision = files[2] is not None
         return InstalledModel(
             model_key=KEY, display_name="Inkling 2 Mini · IQ3_S", filename=FILENAME,
             publisher="ISTA-DASLab", repo=REPO, format="gguf", quant="IQ3_S", size_bytes=_MODEL_BYTES,
             params_string="26.4B-A3.4B", architecture="inkling2_loop", reasoning=True, tool_use=True,
-            vision=files[2] is not None, max_context_length=CONTEXT,
+            vision=vision, max_context_length=CONTEXT,
+            specialties=["Computer Use", "Tool calling", *(["Vision"] if vision else [])],
+            estimated_tokens_per_second=110.0,
             loaded_instances=[LoadedInstance(instance_id=KEY, model_key=KEY, context_length=self._context)] if loaded else [],
         )
 
     def is_loaded(self) -> bool:
         proc = self._proc
         return proc is not None and proc.poll() is None and self._client is not None
+
+    @staticmethod
+    def _command(
+        server: Path,
+        model: Path,
+        projector: Path | None,
+        draft: Path | None,
+        context: int,
+        port: int,
+    ) -> list[str]:
+        command = [
+            str(server), "-m", str(model), "--host", "127.0.0.1", "--port", str(port),
+            "--alias", KEY, "-c", str(context), "-np", "1", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0",
+            "-b", "512", "-ub", "128", "-ngl", "99", "--fit", "on", "--no-webui", "--jinja", "--reasoning", "off",
+        ]
+        if draft is not None:
+            command.extend((
+                "--spec-type", "draft-dflash2", "-md", str(draft), "-ngld", "99", "--spec-draft-n-max", "6",
+            ))
+        if projector is not None:
+            command.extend(("--mmproj", str(projector), "--no-mmproj-offload"))
+        return command
 
     def load(self, context: int) -> None:
         with self._lock:
@@ -97,18 +143,16 @@ class InklingChat:
             base_url = f"http://127.0.0.1:{port}"
             token = secrets.token_urlsafe(32)
             log = paths.logs_dir() / "inkling.log"
-            command = [
-                str(server), "-m", str(model), "--host", "127.0.0.1", "--port", str(port),
-                "--alias", KEY, "-c", str(context), "-np", "1", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0",
-                "-b", "512", "-ub", "128", "--fit", "on", "--no-webui", "--jinja",
-            ]
-            if projector is not None:
-                command.extend(("--mmproj", str(projector)))
+            command = self._command(server, model, projector, _draft_file(model), context, port)
             try:
+                env = {**os.environ, "LLAMA_API_KEY": token}
+                runtime_deps = server.parent.with_name("runtime-b12977")
+                if runtime_deps.is_dir():
+                    env["PATH"] = str(runtime_deps) + os.pathsep + env.get("PATH", "")
                 with log.open("wb") as stream:
                     self._proc = subprocess.Popen(
                         command, cwd=server.parent, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT,
-                        env={**os.environ, "LLAMA_API_KEY": token},
+                        env=env,
                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     )
                 self._http = httpx.Client(headers={"Authorization": f"Bearer {token}"}, trust_env=False,

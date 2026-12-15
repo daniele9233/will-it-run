@@ -11,7 +11,7 @@ import { attachmentKind, encodeAttachment, MEDIA_ACCEPT, validAttachment } from 
 import { contextLabel, duration, money, retryText, timeAgo, tps } from "../lib/format";
 import { errorMessage, useBus, useInterval, useLoad } from "../lib/hooks";
 import { t } from "../lib/i18n";
-import { contextWindows, DEFAULT_CONTEXT, isCloudKey, useModelChoices } from "../lib/models";
+import { contextWindows, DEFAULT_CONTEXT, isCloudKey, modelProfileText, useModelChoices } from "../lib/models";
 import { repoName, sourceFromEvent, sourcePayload, type ApprovalMode, type RunSource } from "../lib/runSource";
 import { useApp } from "../lib/store";
 import type { BlenderPreset, ChatBlenderStatus, ChatDetail, ChatInfo, ChatTurn, CloudProvider, InstalledModel, PendingApproval, RunEvent } from "../lib/types";
@@ -34,7 +34,8 @@ function rememberedModel(): string {
 }
 
 function sizeLabel(model: InstalledModel): string {
-  const parts = [model.display_name, model.quant, model.size_bytes ? `${(model.size_bytes / 1024 ** 3).toFixed(1)} GB` : null];
+  const quant = model.quant && !model.display_name.includes(model.quant) ? model.quant : null;
+  const parts = [model.display_name, quant, model.size_bytes ? `${(model.size_bytes / 1024 ** 3).toFixed(1)} GB` : null];
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -486,6 +487,11 @@ function ChatView({ chatId, models, providers, onChanged }: { chatId: string | n
           <Select id="chat-model" value={chosen?.model_key ?? ""} onChange={(event) => pickModel(event.target.value)} className="h-8 max-w-[340px] text-xs" disabled={models.length === 0}>
             <ModelOptions models={models} providers={providers} label={sizeLabel} />
           </Select>
+          {chosen && modelProfileText(chosen) && (
+            <span className="max-w-[420px] text-2xs leading-tight text-ink-3" title={modelProfileText(chosen)}>
+              {modelProfileText(chosen)}
+            </span>
+          )}
           {chosen && (
             <label className="flex items-center gap-2 text-xs text-ink-3">
               {t("Context window")}

@@ -8,7 +8,7 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 |---|---:|---|---|
 | `test_3d_lab.py` | 9 | Additional engines share references/queue and never replace existing gallery models. | api, imagegen |
 | `test_agent_hooks.py` | 15 | The scripts that keep the map and the memory current and stop edits that cannot work (scripts/hooks, .githooks, .claude/settings.json). |  |
-| `test_api.py` | 51 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, brain, core, lmstudio, locales, workflows |
+| `test_api.py` | 52 | HTTP API: wiring, auth, error mapping and the end-to-end team flow against fakes. | api, brain, core, lmstudio, locales, workflows |
 | `test_arena_api.py` | 24 | The Arena over HTTP: what a run could ask, the models, a run from start to report, the answers, the files, and the questions the person has to answer… | api, arena, core, lmstudio, workflows |
 | `test_arena_assets.py` | 10 | The pictures and PDFs the suite builds itself: deterministic, readable, and with a truth known exactly. | arena, core |
 | `test_arena_bank.py` | 11 | The question bank, held to account: every question passes its own reference answer, fails its wrong ones, and the packs hold exactly the number of qu… | arena, core |
@@ -57,6 +57,7 @@ They never touch LM Studio, the network or your data (`conftest.py` points `AGEN
 | `test_lmstudio.py` | 37 | LM Studio integration against a mocked HTTP server and a fake CLI. | core, lmstudio |
 | `test_media_runtime.py` | 11 | Published-hash verification and disk/path safety use HTTP fakes only. | core |
 | `test_model_quirks.py` | 6 | What local models do that the engine has to survive: turns the runtime cannot read, tests in other languages. | core, workflows |
+| `test_native_model_detection.py` | 14 |  | core |
 | `test_project_memory.py` | 18 | The memory of a project for coding agents: what a session leaves behind, the documents it reads, and the MCP server in front of it. | brain, core |
 | `test_qwen4_fast.py` | 6 |  | cloud, core |
 | `test_relayvsr.py` | 13 | Native RelayVSR graph, resource gates and publication use fakes, never CUDA or owner data. | api, core, imagegen |

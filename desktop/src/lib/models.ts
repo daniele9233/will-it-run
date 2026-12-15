@@ -5,11 +5,23 @@
 import { useMemo } from "react";
 
 import { api } from "./api";
+import { tps } from "./format";
 import { useLoad } from "./hooks";
+import { t } from "./i18n";
 import type { CloudModel, CloudProvider, CloudStatus, InstalledModel } from "./types";
 
 export function isCloudKey(key: string): boolean {
   return key.startsWith("cloud:");
+}
+
+/** The verified roles of a model and its estimated local speed, as one line. */
+export function modelProfileText(model: InstalledModel): string {
+  const parts = (model.specialties ?? []).map((name) => t(name));
+  const speed = model.estimated_tokens_per_second;
+  if (speed !== null && speed !== undefined && Number.isFinite(speed)) {
+    parts.push(t("{speed} estimated", { speed: `~${tps(speed)}` }));
+  }
+  return parts.join(" · ");
 }
 
 export const DEFAULT_CONTEXT = 131_072;

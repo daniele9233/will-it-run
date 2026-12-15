@@ -13,13 +13,27 @@ Inkling 2 Mini IQ3_S uses a private, authenticated llama.cpp server and supports
 images when its BF16 vision projector is present. It receives the same project
 memory and Blender MCP tools as the other local chat models.
 
-Inkling detects its complete model under `D:\Models\ISTA-DASLab\Inkling-2-Mini-GSQ-RCO-GGUF`
-or the existing `D:\workspace\models\ISTA-DASLab\Inkling-2-Mini-GSQ-RCO-GGUF`.
-The server is detected in the app data folder's `inkling` directory, the existing
+Inkling detects its complete model, BF16 vision projector and optional DFlash2
+draft under `D:\Models\ISTA-DASLab\Inkling-2-Mini-GSQ-RCO-GGUF`,
+`F:\MODELLILOCALI\models\ISTA-DASLab\Inkling-2-Mini-GSQ-RCO-GGUF` or
+`D:\workspace\models\ISTA-DASLab\Inkling-2-Mini-GSQ-RCO-GGUF`.
+The server is detected in the app data folder's `inkling` directory,
+`D:\Models\llama.cpp\runtime-b13145`,
+`F:\MODELLILOCALI\Torii-Blender-AB\runtime-b13145`,
+`F:\MODELLILOCALI\Torii-Blender-AB\runtime-b12977`,
 `D:\workspace\Torii-Blender-AB\runtime-b12977`, or on PATH. The environment
 variables `WILLITRUN_INKLING_MODEL_DIR` and `WILLITRUN_INKLING_SERVER` override
 these locations. The installer contains the integration. The model weights,
 vision projector and compatible llama.cpp binaries are installed separately.
+The server runs with `-ngl 99`, `--fit on`, `--reasoning off`, the DFlash2 draft
+when its 537,695,136-byte file is present, and the projector on the CPU. The
+`runtime-b13145` folder needs the CUDA runtime DLLs from `runtime-b12977`
+(`cublas64_12.dll`, `cublasLt64_12.dll`, `cudart64_12.dll`); without them it
+silently runs on the CPU.
+
+Chat and the other model pickers show each model's verified roles and estimated
+generation speed next to its name (the values are 8,192-token estimates). A
+model without a measured value shows no speed rather than an invented one.
 
 Model Settings starts at 131,072 tokens. Old settings carrying the earlier 8,192
 default migrate to 128K once, and later explicit choices are preserved. Chat
@@ -29,10 +43,31 @@ context before loading it in LM Studio. The active context and usage appear in
 Chat. A native maximum describes the model's supported window, while the actual
 load and throughput depend on available GPU and system memory.
 
-Qwen4 Fast advertises 128K with its patched local engine. Strata's offered ceiling
-depends on the detected VRAM. The gateway unloads competing native and LM Studio
-models before loading a native engine. Changing models keeps the selected
-project's Brain available to the next model.
+Qwen4 Fast advertises 128K with its patched local engine. It looks for its
+installation in `D:\Models\qwen4_fast` and then `F:\MODELLILOCALI\qwen4_fast`.
+Strata's offered ceiling depends on the detected VRAM. It looks for the Compact
+model in
+`D:\Models\Qwen4-Strata-512K`, `F:\MODELLILOCALI\Qwen4-Strata-512K` and
+`D:\workspace\Qwen4-Strata-512K`, preferring the matching
+`runtime-0.1.79`/`control-0.1.80` pair from Strata 0.2.31 when present (then
+`runtime-0.1.77`/`control-0.1.77` and the unversioned pair) beside the model or in
+`D:\Models-Runtime\Qwen4-Strata-512K` and
+`F:\MODELLILOCALI-Runtime\Qwen4-Strata-512K`. Keeping the Python control
+environments out of the LM Studio models folder matters: LM Studio/Bionic refuses
+to index a folder with more than 7000 entries. It finds the PLE table in
+`D:\Models\strata-engine\Qwen4-35B-A3B-Strata` or
+`F:\MODELLILOCALI\strata-engine\Qwen4-35B-A3B-Strata`. `WILLITRUN_STRATA_DIR`,
+`WILLITRUN_STRATA_RUNTIME_DIR`, `WILLITRUN_QWEN4_FAST_DIR`,
+`WILLITRUN_INKLING_MODEL_DIR` and
+`WILLITRUN_INKLING_SERVER` override these locations.
+
+For Strata contexts up to 16,384 tokens, an engine build 0.1.77 or newer loads
+the local DFlash2 pack with `--spec 3`, draft confidence 0.5 and the block-input
+tap, using the Q4_0 KV cache. Longer windows keep the INT8 KV cache without the
+drafter; `WILLITRUN_STRATA_KV` can override the cache for experiments. The
+gateway unloads competing native and LM Studio models before loading a native
+engine. Changing models keeps the selected project's Brain available to the
+next model.
 
 ## Detection
 

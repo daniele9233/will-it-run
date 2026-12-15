@@ -2425,6 +2425,7 @@ export const it: Record<string, string> = {
   "{shown} shown of {total} matching": "{shown} mostrati su {total} corrispondenti",
   "{size} needs {gb} GB: more than this PC can safely give": "{size} richiede {gb} GB: più di quanto questo PC possa dare in sicurezza",
   "{size} to download.": "{size} da scaricare.",
+  "{speed} estimated": "{speed} stimati",
   "{task} strength": "capacità: {task}",
   "{time} spent switching": "{time} spesi nei cambi",
   "{usable} GB usable of {total}": "{usable} GB utilizzabili su {total}",

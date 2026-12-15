@@ -71,6 +71,8 @@ def test_installed_describes_the_local_model() -> None:
     assert model.size_bytes == MODEL_BYTES + PLE_BYTES + DFLASH_BYTES
     assert model.tool_use is True
     assert model.vision is False
+    assert model.specialties == ["Fast", "Tool calling"]
+    assert model.estimated_tokens_per_second == 90.6
 
 
 def test_stream_collects_text_reasoning_and_tool_calls() -> None:

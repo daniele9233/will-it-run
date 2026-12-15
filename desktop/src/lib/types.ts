@@ -246,6 +246,8 @@ export interface InstalledModel {
   vision: boolean;
   tool_use: boolean;
   max_context_length: number | null;
+  specialties?: string[];
+  estimated_tokens_per_second?: number | null;
   loaded_instances: { instance_id: string; model_key: string; context_length: number | null }[];
 }
 
